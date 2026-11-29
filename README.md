@@ -169,7 +169,7 @@ The built-in integrations are shipped with the service and can be installed or u
 
 ## Project status
 
-`0.2.0` is the first stable release: the HTTP API, the configuration fields, and the packaging layout are now treated as stable. New features land in minor releases, breaking changes only in a major one.
+Since `0.2.0` the HTTP API, the configuration fields, and the packaging layout are treated as stable: new features land in minor releases, breaking changes only in a major one. Pre-releases (`-rc.N`) may still change before they are final.
 
 ## License
 

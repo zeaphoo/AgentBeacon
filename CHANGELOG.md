@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 English | [中文](CHANGELOG.zh-CN.md)
 
+## [0.3.0-rc.1] - 2026-11-21
+
+### Fixed
+
+- Linux `.deb` packages for pre-releases now carry a tilde in their version (`0.3.0~rc.1`) instead of `0.3.0-rc.1`. Debian parses the part after the hyphen as the package *revision*, which sorts after the final `0.3.0` — with `0.3.0-rc.1`, `apt` would consider the pre-release newer and never upgrade to the stable release. Tauri's bundler writes the semver verbatim, so `scripts/package-linux-app.sh` now re-tags the package after building (`dpkg-deb -R` / edit `control` / `dpkg-deb -b`) and names the artifact accordingly. AppImages keep the plain semver.
+- Installations of `0.2.0-rc.*` were made with the old scheme and still sort above `0.2.0`; upgrading them needs a one-off manual downgrade: `sudo apt install --allow-downgrades ./AgentBeacon_0.2.0_linux.deb`.
+
 ## [0.2.0] - 2026-11-21
 
 First stable release. It rolls up everything from `0.1.0-rc.1` and the `0.2.0-rc.*` previews; the
