@@ -175,7 +175,7 @@ The CLI help and diagnostics are English.
 | JSON hooks (process) | `zcode` | `{ type: "process", command, enabled, timeoutMs }` entries in `~/.zcode/cli/config.json`; the tag rides in `--marker agent-beacon-hook:<target>:<version>` because argv is not shell-parsed |
 | Codex notify | `codex` | A `notify` array wrapped in `# >>> agent-beacon-hook:codex` comments in `config.toml` |
 
-Installation is also available from the web console (`POST /api/v1/integrations/...`). `config.integrations.auto_install` makes the service install newly detected agents at startup; `config.integrations.onboarded` records that the first-launch prompt has been handled.
+Installation is also available from the web console (`POST /api/v1/integrations/...`). `config.integrations.auto_install` (on by default) makes the service install newly detected agents at startup; `config.integrations.onboarded` records that the first-launch prompt has been handled.
 
 The JSON-hooks and Codex installers merge instead of overwriting: user-defined hooks and unrelated keys are preserved, and uninstall only removes tagged entries. `integrate install` without a target installs every target whose config directory exists.
 

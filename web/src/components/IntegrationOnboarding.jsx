@@ -26,7 +26,9 @@ export default function IntegrationOnboarding() {
   const installAllIntegrations = useBeaconStore((state) => state.installAllIntegrations)
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
-  const [autoInstall, setAutoInstall] = useState(false)
+  // 默认跟随服务端配置（`auto_install` 默认开着）；用户在本对话框里拨过就以本地为准。
+  const [autoInstallOverride, setAutoInstallOverride] = useState(null)
+  const autoInstall = autoInstallOverride ?? Boolean(integrations?.auto_install ?? true)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -76,7 +78,7 @@ export default function IntegrationOnboarding() {
           <Switch
             id="onboarding-auto-install"
             checked={autoInstall}
-            onCheckedChange={setAutoInstall}
+            onCheckedChange={setAutoInstallOverride}
             disabled={busy}
           />
         </div>

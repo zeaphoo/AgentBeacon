@@ -195,7 +195,7 @@ impl DeviceBinding {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct IntegrationsConfig {
-    /// 服务启动时自动安装新检测到的 agent 集成。
+    /// 服务启动时自动安装新检测到的 agent 集成（默认开启）。
     pub auto_install: bool,
     /// 首次启动的接入提示是否已经处理过（安装或跳过）。
     pub onboarded: bool,
@@ -204,7 +204,8 @@ pub struct IntegrationsConfig {
 impl Default for IntegrationsConfig {
     fn default() -> Self {
         Self {
-            auto_install: false,
+            // 默认开启：装了 agent 就该立刻看到灯有反应，不必先去控制台点一遍。
+            auto_install: true,
             onboarded: false,
         }
     }
@@ -308,9 +309,9 @@ mod tests {
     }
 
     #[test]
-    fn integrations_default_to_manual_install() {
+    fn integrations_default_to_auto_install() {
         let config = Config::default();
-        assert!(!config.integrations.auto_install);
+        assert!(config.integrations.auto_install);
         assert!(!config.integrations.onboarded);
 
         // 老配置文件缺少 integrations 段时按默认值补齐。

@@ -645,7 +645,7 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_json(response).await;
-        assert_eq!(body["auto_install"], false);
+        assert_eq!(body["auto_install"], true);
         assert_eq!(body["onboarded"], false);
         let entries = body["entries"].as_array().unwrap();
         assert_eq!(entries.len(), crate::integrations::Target::ALL.len());

@@ -175,7 +175,7 @@ CLI help 与诊断输出使用英文。
 | JSON hooks（process） | `zcode` | `~/.zcode/cli/config.json` 里的 `{ type: "process", command, enabled, timeoutMs }` 条目；命令不走 shell，标记放在 `--marker agent-beacon-hook:<target>:<version>` |
 | Codex notify | `codex` | `config.toml` 里被 `# >>> agent-beacon-hook:codex` 注释包裹的 `notify` 数组 |
 
-控制台同样可以安装（`POST /api/v1/integrations/...`）。`config.integrations.auto_install` 让服务在启动时自动安装新检测到的 agent；`config.integrations.onboarded` 记录首次启动提示是否已处理。
+控制台同样可以安装（`POST /api/v1/integrations/...`）。`config.integrations.auto_install`（默认开启）让服务在启动时自动安装新检测到的 agent；`config.integrations.onboarded` 记录首次启动提示是否已处理。
 
 JSON hooks 与 Codex 安装器采用合并写入：用户已有的 hook 与其它配置键保持不变，卸载时只删除带标记的条目。`integrate install` 不带目标时，会安装所有配置目录存在的目标。
 

@@ -113,6 +113,21 @@ describe('IntegrationOnboarding', () => {
     })
   })
 
+  it('keeps the server default of auto install when nothing is toggled', async () => {
+    const user = userEvent.setup()
+    api.getIntegrations.mockResolvedValue(payload({ auto_install: true }))
+    render(<IntegrationOnboarding />)
+
+    await screen.findByText('接入你的 code agent')
+    expect(screen.getByRole('switch', { name: '以后为检测到的 agent 自动安装' })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: '全部接入' }))
+
+    await waitFor(() => {
+      expect(api.saveIntegrationSettings).toHaveBeenCalledWith({ auto_install: true })
+      expect(api.installAllIntegrations).toHaveBeenCalled()
+    })
+  })
+
   it('marks onboarding done when skipped', async () => {
     const user = userEvent.setup()
     render(<IntegrationOnboarding />)
