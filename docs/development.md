@@ -258,6 +258,8 @@ A manual `workflow_dispatch` run builds and uploads artifacts without creating a
 
 The Release workflow verifies that the tag matches the manifests, extracts the bilingual changelog entry, and publishes a GitHub Release. macOS signing/notarization uses repository secrets (`MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD`, `MAC_SIGN_IDENTITY`, `MAC_NOTARY_API_KEY_ID`, `MAC_NOTARY_API_ISSUER_ID`, `MAC_NOTARY_API_KEY_P8_BASE64`). Windows MSI uses a numeric ProductVersion even for prerelease versions.
 
+Linux `.deb` versions are rewritten with a tilde for prereleases (`0.2.0~rc.9`). Tauri's bundler writes the semver verbatim, and Debian parses the `-rc.9` in `0.2.0-rc.9` as the package revision — that sorts *after* the final `0.2.0`, so `apt` would never upgrade an rc install to the stable release. `scripts/package-linux-app.sh` retags the package after bundling; the AppImage keeps the plain semver.
+
 ## Contributing
 
 1. Fork the repository and create a focused branch.

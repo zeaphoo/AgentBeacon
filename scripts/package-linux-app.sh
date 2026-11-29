@@ -14,6 +14,26 @@ cargo tauri --version >/dev/null 2>&1 || {
 }
 
 version="$("$ROOT/scripts/check-versions.sh")"
+
+# Debian 版本号：预发布必须写成 `0.2.0~rc.9`。tarball 里的 `0.2.0-rc.9` 会被 dpkg 解析成
+# “上游版本 0.2.0 + Debian 修订 rc.9”，比正式的 `0.2.0` 还大，apt 永远不会升级过去。
+deb_version() {
+    printf '%s\n' "${1/-/\~}"
+}
+
+# 把已打好的 .deb 的 `Version:` 改成 Debian 口径（tauri 的 bundler 原样写入 semver）。
+retag_deb() {
+    local deb="$1" new_version="$2" work
+    command -v dpkg-deb >/dev/null 2>&1 || {
+        echo "missing dpkg-deb (needed to fix the debian version)" >&2
+        exit 1
+    }
+    work="$(mktemp -d)"
+    dpkg-deb -R "$deb" "$work/pkg"
+    sed -i "s/^Version: .*/Version: ${new_version}/" "$work/pkg/DEBIAN/control"
+    dpkg-deb --root-owner-group -b "$work/pkg" "$deb" >/dev/null
+    rm -rf "$work"
+}
 if [[ ! -d "$ROOT/web/node_modules" ]]; then
     CI=true pnpm --dir "$ROOT/web" install --frozen-lockfile
 fi
@@ -47,10 +67,17 @@ artifacts=("$TARGET"/release/bundle/deb/*.deb "$TARGET"/release/bundle/appimage/
 shopt -u nullglob
 [[ ${#artifacts[@]} -gt 0 ]] || { echo "no deb/AppImage artifacts were produced" >&2; exit 1; }
 
+debver="$(deb_version "$version")"
 for file in "${artifacts[@]}"; do
     base="$(basename "$file")"
     case "$file" in
-        *.deb) cp -f "$file" "$DIST_DIR/AgentBeacon_${version}_linux.deb" ;;
+        *.deb)
+            if [[ "$debver" != "$version" ]]; then
+                echo "retagging deb version: $version -> $debver"
+                retag_deb "$file" "$debver"
+            fi
+            cp -f "$file" "$DIST_DIR/AgentBeacon_${debver}_linux.deb"
+            ;;
         *.AppImage) cp -f "$file" "$DIST_DIR/AgentBeacon_${version}_linux.AppImage" ;;
         *) cp -f "$file" "$DIST_DIR/$base" ;;
     esac

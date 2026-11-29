@@ -258,6 +258,8 @@ Release 工作流由 `v*` tag 触发，构建：
 
 Release 工作流会校验 tag 与清单版本一致，提取中英文 changelog 内容，然后发布 GitHub Release。macOS 签名/公证使用仓库 secrets（`MAC_CERT_P12_BASE64`、`MAC_CERT_PASSWORD`、`MAC_SIGN_IDENTITY`、`MAC_NOTARY_API_KEY_ID`、`MAC_NOTARY_API_ISSUER_ID`、`MAC_NOTARY_API_KEY_P8_BASE64`）。Windows MSI 即使在预发布版本也会使用数字 ProductVersion。
 
+Linux `.deb` 的预发布版本号会被改写成带 `~` 的形式（`0.2.0~rc.9`）。Tauri 的 bundler 会把 semver 原样写进控制文件，而 Debian 会把 `0.2.0-rc.9` 里的 `-rc.9` 当成软件包修订号 —— 这样它排在正式版 `0.2.0` **之后**，`apt` 永远不会把 rc 升级成正式版。`scripts/package-linux-app.sh` 在打包后重新打标签；AppImage 保持原样的 semver。
+
 ## 贡献
 
 1. Fork 仓库并创建聚焦的分支。
