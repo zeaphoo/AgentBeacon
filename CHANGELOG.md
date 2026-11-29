@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 English | [中文](CHANGELOG.zh-CN.md)
 
+## [0.2.0] - 2026-11-21
+
+First stable release. It rolls up everything from `0.1.0-rc.1` and the `0.2.0-rc.*` previews; the
+release-candidate entries below are kept for history.
+
+### Added
+
+- **Multiple lights.** Four global strategies (`routing.strategy`): `unified` (every light mirrors the global state), `auto_agent` (one light per agent), `manual_agent` (assign agents to lights by hand), and `auto_session` (spread the sessions of one agent across lights). Lights join and leave at runtime; assignments are sticky and are only rebalanced when a light comes online.
+- **Priority-aware distribution.** A light's load is the vector `(errors, waiting, active, total)`, compared field by field, so a light that already shows an `error` stops taking new work. Lights coming online first spread sessions of the same class (`error` → `waiting` → `working`), then even out the count. Moving a session never changes a light's aggregate, so nothing flickers.
+- **Desktop app.** Tauri shell with a tray menu (open console, start/stop service, lights off, autostart, quit), a splash window while the service starts, single-instance handling, and service supervision with restart and signal cleanup.
+- **Agent integrations.** A console page listing every detected agent with one-click install/upgrade/uninstall, a first-launch prompt, and installers for Pi, OpenCode, DeepSeek Harness, Claude Code, Codex CLI, Qoder CLI, the Gemini CLI family (Gemini / Qwen Code / iFlow), Google Antigravity, Grok Build, CodeBuddy, WorkBuddy, GitHub Copilot, ZCode, and Hermes Agent. Installers merge into existing configuration, tag their entries, and remove only those on uninstall.
+- **Device support.** AgentCore-Light (USB CDC, root-free Bluetooth SPP, BLE NUS), AgentCore-Halo (with a custom light table so `BUSY` is orange breathing), MLight (single / 3-LED), PromLight (BLE HID), and YH50 RGY. Bluetooth discovery reads the devices BlueZ already knows before falling back to advertising scans.
+- **Battery model.** Voltage-evidence charging detection with a resting baseline, median-filtered voltage, and the vendor app's capacity rules; `≈` marks model-driven percentages and 100% needs a measured voltage.
+- **Console.** Active sessions with in-memory history and a detail dialog, a hook-log dialog filterable by agent and keyword, manual light control with per-device or global scope, device renders (with a *show device images* switch), a hardware purchase page, and a "how it works" diagram.
+- **Diagnostics and API.** `agent-beacon hook` (derives the state from agent hook payloads, always exits 0), the hook journal (`GET/DELETE /api/v1/hooks`), `Snapshot.revision` with ETag support on `GET /api/v1/state`, and `/api/v1/stream` for scripts.
+
+### Changed
+
+- Automatically installing integrations for newly detected agents is **on by default** (`integrations.auto_install`), and the first-launch prompt follows that value. Already-installed integrations are upgraded with the binary either way.
+- The default session TTL is one hour instead of 15 minutes, so long builds, test suites, and installs no longer make the light go out mid-task.
+- The console polls `/api/v1/state` (1 s, 5 s when hidden, `304` when unchanged) instead of holding an SSE connection.
+- Each device actor runs on its own OS thread with a current-thread runtime, so blocking serial/BLE work cannot slow down the API, and SPP sends have a timeout.
+- Device discovery runs in a dedicated scan worker; offline devices are dropped after a grace period, and automatic routing stops handing new sessions to a disconnected light.
+- App data lives under the shared application data root (`net.quadhub.agent-beacon`), so the CLI, the service, and the desktop app share one config file.
+- Charging state is derived from the voltage instead of the `CHG` pin, which is sticky on some firmware and stuck on others; `CHG` stays a diagnostic only.
+- Manual override duration is remembered by the console locally.
+
+### Fixed
+
+- The desktop window really comes to the front and takes focus on Linux when *open console* is used from the tray (window requests are asynchronous there, so focus has to be requested one main-loop turn later).
+- AgentCore lights are declared offline when they stop reporting: 20 s without a `STATUS:`/`CHG:` heartbeat, or a reader EOF, now marks the link dead instead of leaving the console on "connected".
+- Lights that come online get the sessions that piled up on the single light that was connected spread across them.
+- Session ids and report order from the Pi extension, so an active run no longer reports `idle` when extensions reload.
+
+### Removed
+
+- The mock device profile and `mock.enabled`, the `manual_override_default_secs` config field, and the hand-rolled charging heuristics.
+
 ## [0.2.0-rc.9] - 2026-11-21
 
 ### Fixed

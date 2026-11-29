@@ -169,7 +169,7 @@ The built-in integrations are shipped with the service and can be installed or u
 
 ## Project status
 
-This is a pre-release (`0.2.0-rc.9`). APIs, configuration fields, and packaging details may change before a stable release.
+`0.2.0` is the first stable release: the HTTP API, the configuration fields, and the packaging layout are now treated as stable. New features land in minor releases, breaking changes only in a major one.
 
 ## License
 

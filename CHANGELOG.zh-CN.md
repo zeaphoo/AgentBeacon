@@ -7,6 +7,43 @@
 
 [English](CHANGELOG.md) | 中文
 
+## [0.2.0] - 2026-11-21
+
+第一个稳定版本，汇总了 `0.1.0-rc.1` 以来的全部内容与 `0.2.0-rc.*` 预览版；下面的 rc 条目保留作历史记录。
+
+### 新增
+
+- **多灯控制。** 四种全局策略（`routing.strategy`）：`unified`（所有灯显示同一状态）、`auto_agent`（一个 Agent 一盏灯）、`manual_agent`（手动把 Agent 分到灯）、`auto_session`（同一个 Agent 的多个 session 分散到不同灯）。灯可以随时上下线，归属是粘性的，只在灯上线时重新平衡。
+- **按优先级分散。** 灯的负载是 `(error 数, waiting 数, 活动数, 总数)` 这个向量，按字段顺序比较，已经报错的灯不再接新活。灯上线时先按同一等级摊开（`error` → `waiting` → `working`），再按总数摊平；搬动不会改变任何一盏灯的聚合状态，所以不会闪。
+- **桌面应用。** Tauri 外壳：托盘菜单（打开控制台、启动/停止服务、关闭灯效、开机自启动、退出）、启动服务时的 splash 窗口、单实例处理，以及带重启与信号清理的服务监管。
+- **Agent 集成。** 控制台页面列出所有检测到的 agent，支持一键安装/升级/卸载，首次启动会提示接入；覆盖 Pi、OpenCode、DeepSeek Harness、Claude Code、Codex CLI、Qoder CLI、Gemini CLI 家族（Gemini / Qwen Code / iFlow）、Google Antigravity、Grok Build、CodeBuddy、WorkBuddy、GitHub Copilot、ZCode 与 Hermes Agent。安装器只合并并标记自己的条目，卸载时只删这些条目。
+- **设备支持。** AgentCore-Light（USB CDC、免 root 的蓝牙 SPP、BLE NUS）、AgentCore-Halo（自定义灯表，`BUSY` 显示橙色呼吸）、MLight（单灯 / 三灯珠）、PromLight（BLE HID）、YH50 RGY。蓝牙发现会先读 BlueZ 已知设备，再退到广播扫描。
+- **电量模型。** 基于电压证据的充电判定（含静置基线）、中值滤波电压，以及厂商 App 的容量规则；`≈` 标记模型推算值，100% 只来自实测电压。
+- **控制台。** 活动会话（含内存历史与详情弹窗）、可按 agent 与关键字过滤的 hook 日志弹窗、支持单设备/全局的手动灯效、设备配图（可用「显示设备图片」关闭）、硬件购买页与「如何工作」示意图。
+- **诊断与 API。** `agent-beacon hook`（从 agent 的 hook 载荷推导状态，永远返回 0）、hook 日志（`GET/DELETE /api/v1/hooks`）、`GET /api/v1/state` 的 `Snapshot.revision` 与 ETag 支持，以及供脚本使用的 `/api/v1/stream`。
+
+### 变更
+
+- 新检测到的 agent **默认自动接入**（`integrations.auto_install`），首次启动提示里的开关跟随该值；已接入的插件无论如何都会随二进制版本升级。
+- 默认会话 TTL 改为 1 小时（原 15 分钟），长时间构建、测试、装依赖不会让灯中途熄灭。
+- 控制台改为轮询 `/api/v1/state`（前台 1 秒、后台 5 秒，未变化返回 `304`），不再持有 SSE 常驻连接。
+- 每台设备的 actor 跑在独立 OS 线程 + current-thread runtime 上，阻塞的串口/蓝牙操作不会拖慢 API；SPP 发送加了超时。
+- 设备发现放到独立扫描 worker；掉线设备在宽限期后移除，自动分配不再把新会话交给掉线的灯。
+- 应用数据统一放到应用数据根（`net.quadhub.agent-beacon`），CLI、服务与桌面应用共用一份配置。
+- 充电状态改为从电压推导，不再信任 `CHG` 引脚（部分固件常 1、部分常 0），`CHG` 只作诊断。
+- 手动灯效时长由控制台本地记住。
+
+### 修复
+
+- Linux 下从托盘点「打开控制台」时，窗口真的会到前台并获得焦点（GTK 的窗口请求是异步的，抢焦点必须延后一轮主循环）。
+- AgentCore 灯停止上报即判掉线：20 秒没有 `STATUS:`/`CHG:` 心跳或读端 EOF，不再一直显示“已连接”。
+- 灯陆续上线后，堆在当时唯一在线那盏灯上的会话会摊开。
+- Pi 扩展的 session id 与上报顺序，扩展重载时进行中的回合不再被误报为 `idle`。
+
+### 移除
+
+- mock 设备 profile 与 `mock.enabled`、`manual_override_default_secs` 配置字段，以及手写的充电启发式。
+
 ## [0.2.0-rc.9] - 2026-11-21
 
 ### 修复
