@@ -7,6 +7,13 @@
 
 [English](CHANGELOG.md) | 中文
 
+## [0.3.0] - 2026-11-21
+
+### 修复
+
+- Linux `.deb` 的预发布版本号改用 Debian 口径（`0.3.0~rc.1`，不再是 `0.3.0-rc.1`）。Debian 会把连字符后面的部分当成软件包**修订号**，旧写法因此排在正式版之后，`apt` 永远不会把预发布升级到正式版。Tauri 的 bundler 会原样写入 semver，所以 `scripts/package-linux-app.sh` 在打包后用 `dpkg-deb -R` → 改 `control` → `dpkg-deb -b` 重新打标签，产物名同步更新；AppImage 保持原样的 semver。
+- 从 `0.3.0-rc.1` 升级现在可以直接 `apt install ./AgentBeacon_0.3.0_linux.deb`（`0.3.0~rc.1 < 0.3.0`）。机器上还装着 `0.2.0-rc.*` 的，因为那批包是旧规则打的，需要手动降级一次：`sudo apt install --allow-downgrades ./AgentBeacon_0.2.0_linux.deb`。
+
 ## [0.3.0-rc.1] - 2026-11-21
 
 ### 修复
