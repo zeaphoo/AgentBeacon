@@ -283,14 +283,14 @@ export default function Settings() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {error && (
         <div className="alert-danger rounded-lg border px-4 py-3 text-sm" role="alert">
           {error}
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{t('settings.mappingTitle')}</CardTitle>
@@ -393,7 +393,7 @@ export default function Settings() {
           <CardTitle className="text-base">{t('settings.routingTitle')}</CardTitle>
           <CardDescription>{t('settings.routingDescription')}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-4">
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             {STRATEGIES.map((option) => (
               <button
@@ -402,14 +402,14 @@ export default function Settings() {
                 onClick={() => setStrategy(option)}
                 aria-pressed={strategy === option}
                 className={cn(
-                  'rounded-lg border px-3 py-3 text-left transition-colors',
+                  'rounded-lg border px-2.5 py-2 text-left transition-colors',
                   strategy === option
                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
                     : 'border-border/70 hover:bg-muted/50',
                 )}
               >
                 <div className="text-sm font-medium">{t(`strategy.${option}`)}</div>
-                <div className="mt-1 text-xs text-muted-foreground">
+                <div className="mt-0.5 text-[11px] text-muted-foreground">
                   {t(`strategy.${option}.description`)}
                 </div>
               </button>
@@ -446,11 +446,11 @@ export default function Settings() {
                     return (
                       <li
                         key={light.device}
-                        className="rounded-lg border border-border/70 p-3"
+                        className="rounded-lg border border-border/70 p-2.5"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div className="flex min-w-0 items-start gap-3">
-                            <Usb className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
+                            <Usb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-sm font-medium">

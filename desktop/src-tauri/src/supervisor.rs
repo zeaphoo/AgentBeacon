@@ -507,8 +507,10 @@ fn open_console_now(app: &AppHandle, addr: &str) {
     let opener = app.clone();
     let built = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::External(url))
         .title("AgentBeacon")
-        .inner_size(1200.0, 800.0)
-        .min_inner_size(900.0, 600.0)
+        // 控制台用 1024×700 作为默认尺寸：内容本来就窄（max-w-6xl 撑不满 1200），
+        // 窗口小一圈更紧凑，也减少每次重绘的像素面积（WebKit 软件渲染下直接换帧率）。
+        .inner_size(1024.0, 700.0)
+        .min_inner_size(840.0, 560.0)
         .on_navigation(move |url| {
             let local = matches!(url.host_str(), Some("127.0.0.1") | Some("localhost"));
             if !local {

@@ -196,7 +196,7 @@ export default function Control() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {error && (
         <div className="alert-danger rounded-lg border px-4 py-3 text-sm" role="alert">
           {error}
@@ -212,8 +212,8 @@ export default function Control() {
           <CardDescription>{t('control.description')}</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+            <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {EFFECTS.map((effect) => (
                   <button
@@ -222,7 +222,7 @@ export default function Control() {
                     onClick={() => setSelected(effect.value)}
                     aria-pressed={selected === effect.value}
                     className={cn(
-                      'rounded-lg border px-3 py-2.5 text-left transition-all',
+                      'rounded-lg border px-2.5 py-2 text-left transition-all',
                       TONE_CLASSES[effect.tone],
                       selected === effect.value
                         ? 'ring-2 ring-primary ring-offset-2 ring-offset-background'
@@ -230,7 +230,7 @@ export default function Control() {
                     )}
                   >
                     <span className="block text-sm font-semibold">{t(effect.labelKey)}</span>
-                    <span className="mt-0.5 block text-[11px] leading-snug opacity-80">
+                    <span className="mt-0.5 block text-[10px] leading-snug opacity-80">
                       {t(effect.descriptionKey)}
                     </span>
                   </button>
@@ -282,7 +282,7 @@ export default function Control() {
             <div data-testid="control-status" className="space-y-2">
               <div
                 className={cn(
-                  'space-y-3 rounded-xl border p-4',
+                  'space-y-2 rounded-lg border p-3',
                   override
                     ? TONE_CLASSES[effectTone(override.effect)]
                     : 'bg-muted/30 text-muted-foreground',
@@ -294,7 +294,7 @@ export default function Control() {
                 </div>
                 {override ? (
                   <>
-                    <div className="text-xl font-semibold">
+                    <div className="text-lg font-semibold">
                       {effectLabel(override.effect, t)}
                     </div>
                     <div className="space-y-1 text-xs opacity-80">
@@ -317,7 +317,7 @@ export default function Control() {
                   </>
                 ) : (
                   <>
-                    <div className="text-xl font-semibold">
+                    <div className="text-lg font-semibold">
                       {t('control.notEnabled')}
                     </div>
                     <p className="text-xs">{t('control.autoHint')}</p>
@@ -346,9 +346,9 @@ export default function Control() {
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-2">
           {realDevices.length === 0 ? (
-            <div className="flex items-center gap-2 rounded-lg border border-dashed border-border/70 px-4 py-6 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 rounded-lg border border-dashed border-border/70 px-3 py-4 text-[13px] text-muted-foreground">
               <Usb className="h-4 w-4" />
               {t('lights.noDevices')}
             </div>
@@ -357,14 +357,14 @@ export default function Control() {
               {realDevices.map((item) => (
                 <li
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  className="flex flex-wrap items-center justify-between gap-2.5 py-2"
                 >
                   <div className="flex min-w-0 items-start gap-3">
                     <DeviceImage
                       profile={profileFor(item)}
                       connected={item.connected}
                       showImage={showDeviceImages}
-                      className="mt-0.5 h-9 w-9 rounded-md border border-border/60 bg-muted/40"
+                      className="mt-0.5 h-8 w-8 rounded-md border border-border/60 bg-muted/40"
                     />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -448,16 +448,16 @@ export default function Control() {
             </DialogTitle>
             <DialogDescription>{t('lights.supportedDescription')}</DialogDescription>
           </DialogHeader>
-          <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+          <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
             {supportedProfiles.map((item) => (
               <div
                 key={item.profile}
-                className="flex items-start gap-3 rounded-lg border border-border/70 bg-background/40 p-4"
+                className="flex items-start gap-2.5 rounded-lg border border-border/70 bg-background/40 p-3"
               >
                 <DeviceImage
                   profile={item.profile}
                   showImage={showDeviceImages}
-                  className="h-14 w-14 rounded-md border border-border/60 bg-muted/40"
+                  className="h-12 w-12 rounded-md border border-border/60 bg-muted/40"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium">{profileLabel(item.profile, t)}</div>

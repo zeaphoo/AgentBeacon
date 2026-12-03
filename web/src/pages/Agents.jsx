@@ -59,7 +59,7 @@ export default function Agents() {
   const sorted = [...entries].sort((a, b) => Number(b.detected) - Number(a.detected))
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {(error || loadError) && (
         <div className="alert-danger rounded-lg border px-4 py-3 text-sm" role="alert">
           {error || t('agents.errorHint', { error: loadError })}
@@ -93,7 +93,7 @@ export default function Agents() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-background/40 px-4 py-3">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/40 px-3 py-2.5">
             <div className="space-y-0.5">
               <Label htmlFor="auto-install">{t('agents.autoInstall')}</Label>
               <p className="text-xs text-muted-foreground">{t('agents.autoInstallHint')}</p>

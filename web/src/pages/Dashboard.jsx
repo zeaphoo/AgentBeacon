@@ -91,7 +91,7 @@ function SessionDetails({ session, language, t, now }) {
   ].filter(Boolean)
 
   return (
-    <dl className="mt-2 grid gap-1.5 rounded-lg border border-border/60 bg-muted/30 px-3 py-2.5 text-xs sm:grid-cols-[6.5rem_1fr]">
+    <dl className="mt-1.5 grid gap-1 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-2 text-xs sm:grid-cols-[6rem_1fr]">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-muted-foreground">{label}</dt>
@@ -110,7 +110,7 @@ function RecentSessionRow({ session, mapping, language, t, now, expanded, onTogg
         type="button"
         aria-expanded={expanded}
         onClick={onToggle}
-        className="flex w-full items-center gap-3 py-2.5 text-left"
+        className="flex w-full items-center gap-2.5 py-2 text-left"
       >
         <span
           className={cn(
@@ -199,7 +199,7 @@ function RecentSessionsDialog({ total, mapping, now, language, t, children }) {
           </DialogDescription>
         </DialogHeader>
         {loading ? (
-          <div className="flex min-h-[14rem] items-center justify-center rounded-lg border border-dashed border-border/70 px-4 text-center text-sm text-muted-foreground">
+          <div className="flex min-h-[12rem] items-center justify-center rounded-lg border border-dashed border-border/70 px-4 text-center text-[13px] text-muted-foreground">
             {t('dashboard.allSessionsLoading')}
           </div>
         ) : loadError ? (
@@ -207,12 +207,12 @@ function RecentSessionsDialog({ total, mapping, now, language, t, children }) {
             {t('dashboard.allSessionsError', { error: loadError })}
           </div>
         ) : sessions.length === 0 ? (
-          <div className="flex min-h-[14rem] items-center justify-center rounded-lg border border-dashed border-border/70 px-4 text-center text-sm text-muted-foreground">
+          <div className="flex min-h-[12rem] items-center justify-center rounded-lg border border-dashed border-border/70 px-4 text-center text-[13px] text-muted-foreground">
             {t('dashboard.allSessionsEmpty')}
           </div>
         ) : (
           <>
-            <div className="max-h-[min(60vh,32rem)] min-h-[14rem] overflow-y-auto pr-1">
+            <div className="max-h-[min(60vh,30rem)] min-h-[12rem] overflow-y-auto pr-1">
               {sessions.map((session) => {
                 const key = `${session.agent}:${session.session}`
                 return (
@@ -243,7 +243,7 @@ function RecentSessionsDialog({ total, mapping, now, language, t, children }) {
 
 function EmptyState({ icon: Icon, title, description }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border/70 px-6 py-10 text-center">
+    <div className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-border/70 px-6 py-8 text-center">
       <Icon className="h-6 w-6 text-muted-foreground" />
       <div className="text-sm font-medium">{title}</div>
       <div className="max-w-md text-xs text-muted-foreground">{description}</div>
@@ -322,7 +322,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {actionError && (
         <div className="alert-danger rounded-lg border px-4 py-3 text-sm">
           {actionError}
@@ -337,12 +337,12 @@ export default function Dashboard() {
       >
         <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
           <div className="flex items-start gap-4">
-            <div className="aggregate-icon flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border">
-              <AggregateIcon className="h-7 w-7" />
+            <div className="aggregate-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border">
+              <AggregateIcon className="h-5 w-5" />
             </div>
             <div>
               <CardDescription>{t('dashboard.aggregateTitle')}</CardDescription>
-              <CardTitle className="mt-1 text-3xl">
+              <CardTitle className="mt-0.5 text-2xl">
                 {aggregateLabel(aggregate, t)}
               </CardTitle>
             </div>
@@ -352,7 +352,7 @@ export default function Dashboard() {
             {effectLabel(snapshot.effect, t)}
           </Badge>
         </CardHeader>
-        <CardContent className="grid gap-3 pt-4 text-sm text-muted-foreground sm:grid-cols-3">
+        <CardContent className="grid gap-2 pt-3 text-[13px] text-muted-foreground sm:grid-cols-3">
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4" />
             {t('dashboard.activeSessions')} {sessions.length}
@@ -376,7 +376,7 @@ export default function Dashboard() {
       {snapshot.override && (
         <div
           className={cn(
-            'flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-sm',
+            'flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[13px]',
             TONE_CLASSES[effectTone(snapshot.override.effect)],
           )}
         >
@@ -433,7 +433,7 @@ export default function Dashboard() {
               {visibleSessions.map((session) => (
                 <li
                   key={`${session.agent}:${session.session}`}
-                  className="flex flex-wrap items-center gap-3 py-3"
+                  className="flex flex-wrap items-center gap-2.5 py-2"
                 >
                   <Badge
                     variant="outline"
@@ -463,7 +463,7 @@ export default function Dashboard() {
             </ul>
           )}
           {historyLen > visibleSessions.length && (
-            <div className="mt-3 flex justify-end border-t border-border/70 pt-3">
+            <div className="mt-2 flex justify-end border-t border-border/70 pt-2">
               <RecentSessionsDialog
                 total={historyLen}
                 mapping={snapshot.config?.mapping}
@@ -501,7 +501,7 @@ export default function Dashboard() {
               description={t('dashboard.noDevicesDescription')}
             />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {lights.map((light) => {
                 const runtime = runtimeById.get(light.device)
                 // 手动覆盖只在这一台设备上生效时才算“本卡的手动灯效”。
@@ -516,7 +516,7 @@ export default function Dashboard() {
                   <div
                     key={light.device}
                     data-testid={`device-${light.device}`}
-                    className={cn('aggregate-card rounded-lg border p-4', `aggregate-${state}`)}
+                    className={cn('aggregate-card rounded-lg border p-3', `aggregate-${state}`)}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-start gap-3">
@@ -525,7 +525,7 @@ export default function Dashboard() {
                             profile={runtime?.profile ?? light.profile}
                             connected={light.connected}
                             showImage={showDeviceImages}
-                            className="h-11 w-11 rounded-lg border border-border/60 bg-muted/40"
+                            className="h-10 w-10 rounded-md border border-border/60 bg-muted/40"
                           />
                           <span
                             className={cn(
@@ -543,7 +543,7 @@ export default function Dashboard() {
                                 ? profileLabel(runtime.profile, t)
                                 : light.device)}
                           </div>
-                          <div className="text-lg font-semibold">
+                          <div className="text-base font-semibold">
                             {aggregateLabel(light.aggregate, t)}
                           </div>
                         </div>
@@ -555,7 +555,7 @@ export default function Dashboard() {
                       </Badge>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <Badge className={cn('border', TONE_CLASSES[effectTone(effect)])}>
                         <Lightbulb className="mr-1 h-3 w-3" />
                         {effectLabel(effect, t)}
@@ -572,7 +572,7 @@ export default function Dashboard() {
                       )}
                     </div>
 
-                    <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+                    <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
                       <div>
                         {t(
                           ['auto_agent', 'manual_agent'].includes(
