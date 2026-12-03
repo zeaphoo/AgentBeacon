@@ -76,7 +76,7 @@ export default function Layout() {
     <div className="min-h-screen">
       {/* 吸顶栏：WebKit 每帧都要重绘吸顶元素，宽度全屏、高度要当预算花。 */}
       <header className="sticky top-0 z-40 border-b border-border/70 bg-background">
-        <div className="mx-auto flex h-10 max-w-6xl items-center gap-3 overflow-hidden px-4">
+        <div className="mx-auto flex h-9 max-w-6xl items-center gap-2.5 overflow-hidden px-3">
           <div className="flex shrink-0 items-center gap-2">
             <BeaconLogo className="h-7 w-7 shrink-0" />
             <div className="hidden items-baseline gap-2 md:flex">
@@ -95,14 +95,14 @@ export default function Layout() {
                 end={to === '/'}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] transition-colors',
+                    'flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[13px] transition-colors',
                     isActive
                       ? 'bg-primary/15 text-primary'
                       : 'text-muted-foreground hover:bg-accent hover:text-foreground',
                   )
                 }
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-4 w-4" />
                 {t(labelKey)}
               </NavLink>
             ))}
@@ -119,7 +119,7 @@ export default function Layout() {
             </Badge>
             <Select value={language} onValueChange={setLanguage}>
               <SelectTrigger
-                className="h-7 w-auto gap-1 border-input bg-transparent px-1.5 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground [&>span]:hidden"
+                className="h-6 w-auto gap-1 border-input bg-transparent px-1.5 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground [&>span]:hidden"
                 title={t('header.language')}
                 aria-label={t('header.language')}
               >
@@ -132,7 +132,7 @@ export default function Layout() {
             </Select>
             <Select value={theme} onValueChange={setTheme}>
               <SelectTrigger
-                className="h-7 w-auto gap-1 border-input bg-transparent px-1.5 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground [&>span]:hidden"
+                className="h-6 w-auto gap-1 border-input bg-transparent px-1.5 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground [&>span]:hidden"
                 title={t('header.theme')}
                 aria-label={t('header.theme')}
               >
@@ -154,7 +154,7 @@ export default function Layout() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-4">
+      <main className="mx-auto max-w-6xl px-3 py-3">
         <Outlet />
       </main>
 

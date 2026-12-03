@@ -196,7 +196,7 @@ export default function Control() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {error && (
         <div className="alert-danger rounded-lg border px-4 py-3 text-sm" role="alert">
           {error}
@@ -213,7 +213,7 @@ export default function Control() {
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {EFFECTS.map((effect) => (
                   <button
@@ -222,7 +222,7 @@ export default function Control() {
                     onClick={() => setSelected(effect.value)}
                     aria-pressed={selected === effect.value}
                     className={cn(
-                      'rounded-lg border px-2.5 py-2 text-left transition-all',
+                      'rounded-lg border px-2 py-1.5 text-left transition-all',
                       TONE_CLASSES[effect.tone],
                       selected === effect.value
                         ? 'ring-2 ring-primary ring-offset-2 ring-offset-background'
@@ -230,7 +230,7 @@ export default function Control() {
                     )}
                   >
                     <span className="block text-sm font-semibold">{t(effect.labelKey)}</span>
-                    <span className="mt-0.5 block text-[10px] leading-snug opacity-80">
+                    <span className="mt-0.5 block text-[11px] leading-snug opacity-80">
                       {t(effect.descriptionKey)}
                     </span>
                   </button>
@@ -282,14 +282,14 @@ export default function Control() {
             <div data-testid="control-status" className="space-y-2">
               <div
                 className={cn(
-                  'space-y-2 rounded-lg border p-3',
+                  'space-y-2 rounded-lg border p-2.5',
                   override
                     ? TONE_CLASSES[effectTone(override.effect)]
                     : 'bg-muted/30 text-muted-foreground',
                 )}
               >
                 <div className="flex items-center gap-2 text-xs font-medium">
-                  <Clock className="h-3.5 w-3.5" />
+                  <Clock className="h-4 w-4" />
                   {t('control.currentStatus')}
                 </div>
                 {override ? (
@@ -311,7 +311,7 @@ export default function Control() {
                       className="w-full bg-background/60"
                       onClick={handleCancel}
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <X className="h-4 w-4" />
                       {t('control.stopOverride')}
                     </Button>
                   </>
@@ -337,11 +337,11 @@ export default function Control() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => setSupportedOpen(true)}>
-              <BookOpen className="mr-1.5 h-3.5 w-3.5" />
+              <BookOpen className="mr-1.5 h-4 w-4" />
               {t('lights.supportedButton')}
             </Button>
             <Button variant="outline" size="sm" onClick={handleScan} disabled={scanning}>
-              <RefreshCw className={cn('mr-1.5 h-3.5 w-3.5', scanning && 'animate-spin')} />
+              <RefreshCw className={cn('mr-1.5 h-4 w-4', scanning && 'animate-spin')} />
               {scanning ? t('dashboard.scanning') : t('dashboard.scan')}
             </Button>
           </div>
@@ -357,7 +357,7 @@ export default function Control() {
               {realDevices.map((item) => (
                 <li
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-2.5 py-2"
+                  className="flex flex-wrap items-center justify-between gap-2 py-1.5"
                 >
                   <div className="flex min-w-0 items-start gap-3">
                     <DeviceImage
@@ -448,11 +448,11 @@ export default function Control() {
             </DialogTitle>
             <DialogDescription>{t('lights.supportedDescription')}</DialogDescription>
           </DialogHeader>
-          <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+          <div className="max-h-[60vh] space-y-1.5 overflow-y-auto pr-1">
             {supportedProfiles.map((item) => (
               <div
                 key={item.profile}
-                className="flex items-start gap-2.5 rounded-lg border border-border/70 bg-background/40 p-3"
+                className="flex items-start gap-2 rounded-lg border border-border/70 bg-background/30 p-2.5"
               >
                 <DeviceImage
                   profile={item.profile}

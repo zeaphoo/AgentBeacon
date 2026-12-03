@@ -110,12 +110,12 @@ function RecentSessionRow({ session, mapping, language, t, now, expanded, onTogg
         type="button"
         aria-expanded={expanded}
         onClick={onToggle}
-        className="flex w-full items-center gap-2.5 py-2 text-left"
+        className="flex w-full items-center gap-2 py-1.5 text-left"
       >
         <span
           className={cn(
             badgeVariants({ variant: 'outline' }),
-            'min-w-[4.5rem] justify-center border',
+            'min-w-[4rem] justify-center border',
             TONE_CLASSES[stateTone(session.state, mapping)],
           )}
         >
@@ -212,7 +212,7 @@ function RecentSessionsDialog({ total, mapping, now, language, t, children }) {
           </div>
         ) : (
           <>
-            <div className="max-h-[min(60vh,30rem)] min-h-[12rem] overflow-y-auto pr-1">
+            <div className="max-h-[min(60vh,28rem)] min-h-[10rem] overflow-y-auto pr-1">
               {sessions.map((session) => {
                 const key = `${session.agent}:${session.session}`
                 return (
@@ -322,7 +322,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {actionError && (
         <div className="alert-danger rounded-lg border px-4 py-3 text-sm">
           {actionError}
@@ -348,11 +348,11 @@ export default function Dashboard() {
             </div>
           </div>
           <Badge className={cn('border', TONE_CLASSES[effectTone(snapshot.effect)])}>
-            <Lightbulb className="mr-1.5 h-3.5 w-3.5" />
+            <Lightbulb className="mr-1.5 h-4 w-4" />
             {effectLabel(snapshot.effect, t)}
           </Badge>
         </CardHeader>
-        <CardContent className="grid gap-2 pt-3 text-[13px] text-muted-foreground sm:grid-cols-3">
+        <CardContent className="grid gap-2 pt-2.5 text-[13px] text-muted-foreground sm:grid-cols-3">
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4" />
             {t('dashboard.activeSessions')} {sessions.length}
@@ -399,7 +399,7 @@ export default function Dashboard() {
           <Dialog>
             <DialogTrigger asChild>
               <Button variant="outline" size="sm" disabled={sessions.length === 0}>
-                <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                <Trash2 className="mr-1.5 h-4 w-4" />
                 {t('dashboard.clearSessions')}
               </Button>
             </DialogTrigger>
@@ -433,12 +433,12 @@ export default function Dashboard() {
               {visibleSessions.map((session) => (
                 <li
                   key={`${session.agent}:${session.session}`}
-                  className="flex flex-wrap items-center gap-2.5 py-2"
+                  className="flex flex-wrap items-center gap-2 py-1.5"
                 >
                   <Badge
                     variant="outline"
                     className={cn(
-                      'min-w-[4.5rem] justify-center border',
+                      'min-w-[4rem] justify-center border',
                       TONE_CLASSES[stateTone(session.state, snapshot.config?.mapping)],
                     )}
                   >
@@ -463,7 +463,7 @@ export default function Dashboard() {
             </ul>
           )}
           {historyLen > visibleSessions.length && (
-            <div className="mt-2 flex justify-end border-t border-border/70 pt-2">
+            <div className="mt-1.5 flex justify-end border-t border-border/70 pt-2">
               <RecentSessionsDialog
                 total={historyLen}
                 mapping={snapshot.config?.mapping}
@@ -472,9 +472,9 @@ export default function Dashboard() {
                 t={t}
               >
                 <Button variant="outline" size="sm">
-                  <History className="mr-1.5 h-3.5 w-3.5" />
+                  <History className="mr-1.5 h-4 w-4" />
                   {t('dashboard.showAllSessions', { n: historyLen })}
-                  <ChevronRight className="ml-1 h-3.5 w-3.5" />
+                  <ChevronRight className="ml-1 h-4 w-4" />
                 </Button>
               </RecentSessionsDialog>
             </div>
@@ -489,7 +489,7 @@ export default function Dashboard() {
             <CardDescription>{t('dashboard.devicesDescription')}</CardDescription>
           </div>
           <Button variant="outline" size="sm" onClick={handleScan} disabled={scanning}>
-            <RefreshCw className={cn('mr-1.5 h-3.5 w-3.5', scanning && 'animate-spin')} />
+            <RefreshCw className={cn('mr-1.5 h-4 w-4', scanning && 'animate-spin')} />
             {scanning ? t('dashboard.scanning') : t('dashboard.scan')}
           </Button>
         </CardHeader>
@@ -501,7 +501,7 @@ export default function Dashboard() {
               description={t('dashboard.noDevicesDescription')}
             />
           ) : (
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {lights.map((light) => {
                 const runtime = runtimeById.get(light.device)
                 // 手动覆盖只在这一台设备上生效时才算“本卡的手动灯效”。
@@ -516,7 +516,7 @@ export default function Dashboard() {
                   <div
                     key={light.device}
                     data-testid={`device-${light.device}`}
-                    className={cn('aggregate-card rounded-lg border p-3', `aggregate-${state}`)}
+                    className={cn('aggregate-card rounded-lg border p-2.5', `aggregate-${state}`)}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-start gap-3">

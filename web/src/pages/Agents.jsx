@@ -59,7 +59,7 @@ export default function Agents() {
   const sorted = [...entries].sort((a, b) => Number(b.detected) - Number(a.detected))
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {(error || loadError) && (
         <div className="alert-danger rounded-lg border px-4 py-3 text-sm" role="alert">
           {error || t('agents.errorHint', { error: loadError })}
@@ -79,7 +79,7 @@ export default function Agents() {
               onClick={() => run('refresh', loadIntegrations)}
               disabled={loading || busy !== null}
             >
-              <RefreshCw className={cn('mr-1.5 h-3.5 w-3.5', loading && 'animate-spin')} />
+              <RefreshCw className={cn('mr-1.5 h-4 w-4', loading && 'animate-spin')} />
               {t('agents.refresh')}
             </Button>
             <Button
@@ -87,7 +87,7 @@ export default function Agents() {
               onClick={() => run('install-all', installAllIntegrations)}
               disabled={pending.length === 0 || busy !== null}
             >
-              <Download className="mr-1.5 h-3.5 w-3.5" />
+              <Download className="mr-1.5 h-4 w-4" />
               {busy === 'install-all' ? t('agents.installing') : t('agents.installAll')}
             </Button>
           </div>
@@ -191,7 +191,7 @@ export default function Agents() {
                             run(entry.id, () => installIntegration(entry.id))
                           }
                         >
-                          <Plug className="mr-1.5 h-3.5 w-3.5" />
+                          <Plug className="mr-1.5 h-4 w-4" />
                           {t('agents.install')}
                         </Button>
                       ) : (
@@ -205,7 +205,7 @@ export default function Agents() {
                                 run(entry.id, () => upgradeIntegration(entry.id))
                               }
                             >
-                              <Download className="mr-1.5 h-3.5 w-3.5" />
+                              <Download className="mr-1.5 h-4 w-4" />
                               {t('agents.upgrade')}
                             </Button>
                           )}
@@ -217,7 +217,7 @@ export default function Agents() {
                               run(entry.id, () => uninstallIntegration(entry.id))
                             }
                           >
-                            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                            <Trash2 className="mr-1.5 h-4 w-4" />
                             {t('agents.uninstall')}
                           </Button>
                         </>

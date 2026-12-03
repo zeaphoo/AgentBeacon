@@ -283,7 +283,7 @@ export default function Settings() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {error && (
         <div className="alert-danger rounded-lg border px-4 py-3 text-sm" role="alert">
           {error}
@@ -329,7 +329,7 @@ export default function Settings() {
             <CardTitle className="text-base">{t('settings.behaviorTitle')}</CardTitle>
             <CardDescription>{t('settings.behaviorDescription')}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3">
             <div className="flex items-center justify-between gap-4">
               <div>
                 <Label htmlFor="brightness">{t('settings.brightness')}</Label>
@@ -393,7 +393,7 @@ export default function Settings() {
           <CardTitle className="text-base">{t('settings.routingTitle')}</CardTitle>
           <CardDescription>{t('settings.routingDescription')}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             {STRATEGIES.map((option) => (
               <button
@@ -402,7 +402,7 @@ export default function Settings() {
                 onClick={() => setStrategy(option)}
                 aria-pressed={strategy === option}
                 className={cn(
-                  'rounded-lg border px-2.5 py-2 text-left transition-colors',
+                  'rounded-lg border px-2 py-1.5 text-left transition-colors',
                   strategy === option
                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
                     : 'border-border/70 hover:bg-muted/50',
@@ -446,11 +446,11 @@ export default function Settings() {
                     return (
                       <li
                         key={light.device}
-                        className="rounded-lg border border-border/70 p-2.5"
+                        className="rounded-lg border border-border/70 p-2"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div className="flex min-w-0 items-start gap-3">
-                            <Usb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            <Usb className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-sm font-medium">
@@ -575,7 +575,7 @@ export default function Settings() {
                     disabled={rebuilding}
                   >
                     <RefreshCw
-                      className={cn('mr-1.5 h-3.5 w-3.5', rebuilding && 'animate-spin')}
+                      className={cn('mr-1.5 h-4 w-4', rebuilding && 'animate-spin')}
                     />
                     {rebuilding ? t('settings.rebuilding') : t('settings.rebuild')}
                   </Button>

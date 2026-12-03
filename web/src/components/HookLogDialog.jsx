@@ -219,7 +219,7 @@ export default function HookLogDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
-          <ScrollText className="mr-1.5 h-3.5 w-3.5" />
+          <ScrollText className="mr-1.5 h-4 w-4" />
           {t('settings.hooksOpen')}
         </Button>
       </DialogTrigger>
@@ -249,7 +249,7 @@ export default function HookLogDialog() {
             </SelectContent>
           </Select>
           <div className="relative min-w-48 flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
@@ -265,7 +265,7 @@ export default function HookLogDialog() {
             disabled={loading}
             aria-label={t('settings.hooksRefresh')}
           >
-            <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
           </Button>
         </div>
 
