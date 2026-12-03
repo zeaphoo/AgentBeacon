@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 English | [中文](CHANGELOG.zh-CN.md)
 
+## [0.3.1] - 2026-12-03
+
+### Changed
+
+- **Tighter console layout.** Card padding 20 → 12px, page rhythm 24 → 10px, list rows 8 → 6px, the sticky header 40 → 36px, and buttons / inputs / selects 36 → 28px. Font sizes are unchanged from `0.3.0`. Page heights at the new default window: dashboard 1082 → 976px, settings 1056 → 936px, lights 866 → 800px.
+- **Smaller default console window.** It now opens at 1024×700 (was 1200×800) with an 840×560 minimum, because the content (`max-w-6xl`) never filled the old width.
+
+### Fixed
+
+- **Console scrolling no longer stutters under WebKit.** Three per-frame repaints are gone: the brand mark is a 96px bitmap instead of a 376 KB SVG with ~21k curve segments that WebKit re-rasterized on every header repaint (the favicon no longer pulls in that SVG either); the two background glows use precomputed `rgb()` colours instead of `oklch(… / α)`, which forced a per-pixel colour-space conversion in the software rasterizer; and the sticky header is a single 36px row, since its repaint cost grows linearly with the band height. Measured on WebKitGTK with software rasterization (1200×800 @2x): dashboard scrolling 47.2 → 59.0 fps, a 500-row session dialog 34.9 → 58.2 fps, and the most visible pointer-hover stalls dropped from 127 to 94ms. `Layout.jsx` records these numbers and the reason a "fixed header + independently scrolling content area" is not used here: without hardware compositing that layout scrolls at 11 fps.
+
 ## [0.3.0] - 2026-11-21
 
 ### Fixed

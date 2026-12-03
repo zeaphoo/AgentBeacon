@@ -21,14 +21,14 @@ agent-beacon integrate install hermes
 
 ```python
 # @agent-beacon-integration: hermes
-# @agent-beacon-version: 0.3.0
+# @agent-beacon-version: 0.3.1
 # Managed by agent-beacon. Run `agent-beacon integrate upgrade` to update.
 """AgentBeacon integration for Hermes Agent: report lifecycle states."""
 
 import subprocess
 
 BINARY = '/usr/local/bin/agent-beacon'
-MARKER = "agent-beacon-hook:hermes:0.3.0"
+MARKER = "agent-beacon-hook:hermes:0.3.1"
 
 EVENT_STATES = {
     "on_session_start": "idle",
