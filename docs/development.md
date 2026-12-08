@@ -212,7 +212,7 @@ What it looks like: the tray menu still works, **Start service** / **Stop servic
 
 - **Reload console** (`重新加载控制台`) in the tray destroys and recreates the window, i.e. it hands you a brand-new web process, so the page really reloads. **Open console** (`打开控制台`) takes the same path when the window is hidden, so closing the window and opening it again always recovers instead of showing the same frozen frame.
 - To find out whether the renderer is at fault, rule it out from the client side first: `WEBKIT_DISABLE_DMABUF_RENDERER=1 AgentBeaconApp`, and if it still freezes, `WEBKIT_DISABLE_COMPOSITING_MODE=1 AgentBeaconApp` (WebKitGTK 2.42+'s DMA-BUF renderer freezes the whole view on some GPU drivers; both fall back to software compositing, the same path the console is tuned for).
-- The console protects itself too: `/api/v1/state` requests time out after 5 s, so a wedged network process can no longer leave the polling loop waiting on a `fetch` that never settles, and the full-screen `backdrop-filter` on dialog overlays is gone (under software rasterization it repaints the whole page every frame).
+- The console protects itself too: `/api/v1/state` requests time out after 5 s, so a wedged network process can no longer leave the polling loop waiting on a `fetch` that never settles; polling keeps a **single chain**, so switching to the background and back cannot start a second parallel request (or a second full-page re-render); and the full-screen `backdrop-filter` on dialog overlays is gone (under software rasterization it repaints the whole page every frame).
 - Start/stop service no longer wait for the child process (up to 3 s) on the GTK main thread, so clicking the tray menu no longer freezes the window for a moment.
 
 ### State model

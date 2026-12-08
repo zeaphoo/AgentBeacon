@@ -131,4 +131,45 @@ describe('useBeaconPolling', () => {
     })
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
+
+  it('keeps a single polling chain when the page comes back to the foreground', async () => {
+    vi.useFakeTimers()
+    let resolveFirst
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve
+          }),
+      )
+      .mockResolvedValue(jsonResponse(snapshot()))
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderHook(() => useBeaconPolling())
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // 请求还在飞的时候窗口被切来切去：不能再起一条并行的轮询链，否则每条链都会
+    // 永远 schedule 下去，请求和复渲染成倍增长（“刷着刷着卡死”）。
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      resolveFirst(jsonResponse(snapshot()))
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    // 第一轮回来后只排下一个周期，不会因为刚才那次 visibilitychange 多出一条链。
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
 })

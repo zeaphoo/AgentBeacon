@@ -75,10 +75,15 @@ export default function Control() {
   const [supportedOpen, setSupportedOpen] = useState(false)
   const savedBindingsRef = useRef(null)
 
+  // 手动覆盖的倒计时只在这个页面上用；没有覆盖在跑就别开定时器——否则灯具页每
+  // 秒白复渲染两次（这页有设备配图，WebKit 软件光栅化下就是实打实的重绘）。
+  const hasOverride = Boolean(snapshot?.override)
   useEffect(() => {
+    if (!hasOverride) return
+    setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 500)
     return () => clearInterval(timer)
-  }, [])
+  }, [hasOverride])
 
   useEffect(() => {
     if (snapshot?.config && devices === null) {

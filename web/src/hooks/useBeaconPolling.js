@@ -20,31 +20,46 @@ export const REQUEST_TIMEOUT_MS = 5_000
 /// 轮询 `/api/v1/state`，用 ETag 做条件请求（没变就是 304，不传快照）。
 ///
 /// 相比 SSE：不占浏览器同域连接槽位、不需要重连/心跳逻辑，断线也天然自愈。
+///
+/// **只有一条轮询链。** 任何时刻最多一个请求在飞，`schedule()` 只负责“下一次什么时候
+/// 跑”。以前没有这个闸门：`visibilitychange` 会在上一轮还没回来时又 `poll()` 一次，
+/// 两个响应各自写一遍 store（两次整页复渲染），共享的 `etag` 也会被先后覆写；请求
+/// 一旦卡住不再自己结束，每切一次前后台就多挂一个永不 settle 的 fetch，在 WebKit 的
+/// 网络进程里越积越多。桌面窗口反复隐藏/显示正好是最容易触发它的地方。
 export function useBeaconPolling() {
   const setSnapshot = useBeaconStore((state) => state.setSnapshot)
   const setConnected = useBeaconStore((state) => state.setConnected)
 
   useEffect(() => {
     let stopped = false
-    let timer = null
+    /// 下一次轮询的定时器。
+    let wake = null
+    /// 当前在飞的请求；非空时不再起第二个。
+    let inflight = null
     let etag = null
     let backoff = MIN_BACKOFF_MS
 
+    const isHidden = () => typeof document !== 'undefined' && document.hidden
+
     const schedule = (delay) => {
-      clearTimeout(timer)
-      if (stopped) return
-      timer = setTimeout(poll, delay)
+      clearTimeout(wake)
+      if (stopped) {
+        wake = null
+        return
+      }
+      wake = setTimeout(poll, delay)
     }
 
-    const nextDelay = () =>
-      typeof document !== 'undefined' && document.hidden
-        ? HIDDEN_INTERVAL_MS
-        : VISIBLE_INTERVAL_MS
+    const nextDelay = () => (isHidden() ? HIDDEN_INTERVAL_MS : VISIBLE_INTERVAL_MS)
 
     async function poll() {
-      if (stopped) return
+      wake = null
+      // 上一轮还在飞就跳过这次调度：它结束时一定会自己 schedule 下一轮，循环不会断。
+      if (stopped || inflight) return
+
       const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+      inflight = controller
+      const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
       try {
         const result = await api.getStateIfChanged(etag, { signal: controller.signal })
         if (stopped) return
@@ -61,14 +76,15 @@ export function useBeaconPolling() {
         schedule(backoff)
         backoff = Math.min(backoff * 2, MAX_BACKOFF_MS)
       } finally {
-        clearTimeout(timer)
+        clearTimeout(timeout)
+        if (inflight === controller) inflight = null
       }
     }
 
-    // 从后台切回前台时立刻拉一次，不用等下一个周期。
+    // 从后台切回前台时立刻拉一次，不用等下一个周期。在飞的那一轮会自己接上。
     const onVisibility = () => {
-      if (typeof document === 'undefined' || document.hidden) return
-      clearTimeout(timer)
+      if (isHidden()) return
+      clearTimeout(wake)
       poll()
     }
     if (typeof document !== 'undefined') {
@@ -78,7 +94,9 @@ export function useBeaconPolling() {
 
     return () => {
       stopped = true
-      clearTimeout(timer)
+      clearTimeout(wake)
+      // 卸载/重启 effect 时把在飞的请求也收掉，别让它回来再写一次 store。
+      inflight?.abort()
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibility)
       }

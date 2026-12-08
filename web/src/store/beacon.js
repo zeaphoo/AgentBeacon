@@ -16,6 +16,9 @@ export const useBeaconStore = create((set, get) => ({
   },
 
   setConnected(connected) {
+    // 值没变就不 set：zustand 每次 set 都会换一个新的 state 对象，304 的空轮询也会
+    // 每秒通知一遍所有 selector，纯属浪费。
+    if (get().connected === connected) return
     set({ connected })
   },
 
