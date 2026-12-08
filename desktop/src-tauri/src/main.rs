@@ -63,6 +63,7 @@ fn main() {
             let actual_autostart = manager.is_enabled().unwrap_or(prefs.autostart);
 
             let open = MenuItem::with_id(app, "open", "打开控制台", true, None::<&str>)?;
+            let reload = MenuItem::with_id(app, "reload", "重新加载控制台", true, None::<&str>)?;
             let start = MenuItem::with_id(app, "start", "启动服务", true, None::<&str>)?;
             let stop = MenuItem::with_id(app, "stop", "停止服务", true, None::<&str>)?;
             let off = MenuItem::with_id(app, "off", "关闭灯效", true, None::<&str>)?;
@@ -80,6 +81,7 @@ fn main() {
                 app,
                 &[
                     &open,
+                    &reload,
                     &start,
                     &stop,
                     &PredefinedMenuItem::separator(app)?,
@@ -99,6 +101,7 @@ fn main() {
                 .menu(&menu)
                 .on_menu_event(move |app, event| match event.id().as_ref() {
                     "open" => tray_supervisor.open_console(app),
+                    "reload" => tray_supervisor.reload_console(app),
                     "start" => tray_supervisor.restart(app),
                     "stop" => tray_supervisor.stop(app),
                     "off" => tray_supervisor.lights_off(),

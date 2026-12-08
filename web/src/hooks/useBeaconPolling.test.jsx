@@ -1,6 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAX_BACKOFF_MS, useBeaconPolling } from './useBeaconPolling'
+import {
+  MAX_BACKOFF_MS,
+  REQUEST_TIMEOUT_MS,
+  useBeaconPolling,
+} from './useBeaconPolling'
 import { useBeaconStore } from '../store/beacon'
 
 const snapshot = (overrides) => ({
@@ -42,13 +46,16 @@ describe('useBeaconPolling', () => {
       expect(useBeaconStore.getState().snapshot?.aggregate).toBe('working')
     })
     expect(useBeaconStore.getState().connected).toBe(true)
-    expect(fetchMock).toHaveBeenCalledWith('/api/v1/state', { headers: {} })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/state', {
+      headers: {},
+      signal: expect.any(AbortSignal),
+    })
 
     // 第二次带上上次的 ETag；304 时不动快照，只把连接状态标成在线。
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
     expect(fetchMock.mock.calls[1]).toEqual([
       '/api/v1/state',
-      { headers: { 'If-None-Match': '"7"' } },
+      { headers: { 'If-None-Match': '"7"' }, signal: expect.any(AbortSignal) },
     ])
     expect(useBeaconStore.getState().snapshot?.aggregate).toBe('working')
 
@@ -90,5 +97,38 @@ describe('useBeaconPolling', () => {
     })
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(MAX_BACKOFF_MS).toBeGreaterThanOrEqual(1_000)
+  })
+
+  it('aborts a stalled request so polling cannot hang forever', async () => {
+    vi.useFakeTimers()
+    const signals = []
+    const fetchMock = vi.fn().mockImplementation((_path, init) => {
+      signals.push(init?.signal)
+      // 永不 settle，除非收到 abort —— 模拟服务重启/WebKit 网络进程卡住。
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderHook(() => useBeaconPolling())
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(signals[0].aborted).toBe(false)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
+    })
+    expect(signals[0].aborted).toBe(true)
+    expect(useBeaconStore.getState().connected).toBe(false)
+
+    // 超时当失败处理：退避 1 秒后重发，轮询循环继续转。
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

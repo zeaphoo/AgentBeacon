@@ -4,11 +4,13 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -19,6 +21,11 @@ const SPLASH: &str = "splash";
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 static CHILD_PID: AtomicI32 = AtomicI32::new(0);
+/// 控制台窗口是否正处于「销毁 → 重建」中间态。
+///
+/// destroy 是异步消息，销毁和重建之间有一小段时间窗口已经没了、标签却可能还没释放，
+/// 这期间如果又来一次「打开控制台」就会去建一个同名窗口而失败。
+static CONSOLE_REBUILDING: AtomicBool = AtomicBool::new(false);
 
 pub fn install_signal_handlers() {
     #[cfg(unix)]
@@ -63,6 +70,9 @@ pub struct Supervisor {
     log_path: PathBuf,
     inner: Mutex<Inner>,
     prefs: Mutex<Prefs>,
+    /// 串行化 start / stop / restart。这三个都会在后台线程里跑（见 restart），用户连着
+    /// 点两下托盘菜单时不能交错执行：否则后到的 stop 会把刚启动好的状态又改回 Stopped。
+    ops: Mutex<()>,
 }
 
 impl Supervisor {
@@ -82,10 +92,16 @@ impl Supervisor {
                 generation: 0,
             }),
             prefs: Mutex::new(prefs),
+            ops: Mutex::new(()),
         }
     }
 
     pub fn start(self: &Arc<Self>, app: &AppHandle) {
+        let _ops = self.lock_ops();
+        self.start_now(app);
+    }
+
+    fn start_now(self: &Arc<Self>, app: &AppHandle) {
         if !self.hidden {
             self.ensure_splash(app);
         }
@@ -293,7 +309,9 @@ impl Supervisor {
             supervisor.ensure_splash(&app_for_task);
             supervisor.inject_current(&app_for_task);
             if let Some(window) = app_for_task.get_webview_window(MAIN) {
-                let _ = window.close();
+                // 用 destroy 而不是 close：close 会先发 CloseRequested，被 main.rs 里
+                // 「关闭即隐藏」的处理器拦下来，页面就留在了内存里（见 open_console_now）。
+                let _ = window.destroy();
             }
         });
     }
@@ -310,29 +328,67 @@ impl Supervisor {
         });
     }
 
+    /// 杀掉子进程后重新拉起。
+    ///
+    /// `kill_child` 里的 `terminate` 会给子进程最多 3 秒的优雅退出窗口，而托盘菜单
+    /// 回调跑在 GTK 主线程上——直接在这里等，点一下菜单整个窗口就僵住 3 秒。所以
+    /// 两步都挪到后台线程：先杀，再起。
     pub fn restart(self: &Arc<Self>, app: &AppHandle) {
-        self.kill_child();
-        self.start(app);
+        let supervisor = Arc::clone(self);
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let _ops = supervisor.lock_ops();
+            supervisor.kill_child();
+            supervisor.start_now(&app);
+        });
     }
 
     pub fn stop(self: &Arc<Self>, app: &AppHandle) {
-        self.kill_child();
-        {
-            let mut inner = self.lock();
-            inner.state = State::Stopped;
-            inner.addr = None;
-            inner.detail = Some("服务已停止，可在托盘中选择「启动服务」重新启动。".to_string());
-            inner.failure = None;
-        }
         let supervisor = Arc::clone(self);
         let app = app.clone();
-        let app_for_task = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            if let Some(window) = app_for_task.get_webview_window(MAIN) {
-                let _ = window.close();
+        std::thread::spawn(move || {
+            {
+                let _ops = supervisor.lock_ops();
+                supervisor.kill_child();
+                {
+                    let mut inner = supervisor.lock();
+                    inner.state = State::Stopped;
+                    inner.addr = None;
+                    inner.detail =
+                        Some("服务已停止，可在托盘中选择「启动服务」重新启动。".to_string());
+                    inner.failure = None;
+                }
             }
-            supervisor.ensure_splash(&app_for_task);
-            supervisor.inject_current(&app_for_task);
+            let app_for_task = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if let Some(window) = app_for_task.get_webview_window(MAIN) {
+                    // destroy 而不是 close，理由同 fail()：close 会被「关闭即隐藏」拦下，
+                    // 于是这个指向已停止服务的页面会一直留在内存里。
+                    let _ = window.destroy();
+                }
+                supervisor.ensure_splash(&app_for_task);
+                supervisor.inject_current(&app_for_task);
+            });
+        });
+    }
+
+    /// 手动重载控制台：把当前窗口销毁重建，等于强制换一个新的 Web 进程。
+    pub fn reload_console(self: &Arc<Self>, app: &AppHandle) {
+        if app.get_webview_window(MAIN).is_none() {
+            self.open_console(app);
+            return;
+        }
+        let addr = self.lock().addr.clone();
+        let app = app.clone();
+        let _ = app.clone().run_on_main_thread(move || {
+            let Some(addr) = addr else { return };
+            let Some(window) = app.get_webview_window(MAIN) else {
+                return;
+            };
+            let Ok(url) = format!("http://{addr}/").parse::<Url>() else {
+                return;
+            };
+            rebuild_console(&app, &window, url);
         });
     }
 
@@ -452,6 +508,10 @@ impl Supervisor {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
     }
+
+    fn lock_ops(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.ops.lock().unwrap_or_else(|poison| poison.into_inner())
+    }
 }
 
 fn failure_hint(kind: Option<&str>) -> String {
@@ -497,15 +557,31 @@ fn present_window(app: &AppHandle, window: &WebviewWindow) {
 }
 
 fn open_console_now(app: &AppHandle, addr: &str) {
-    if let Some(window) = app.get_webview_window(MAIN) {
-        present_window(app, &window);
-        return;
-    }
     let Ok(url) = format!("http://{addr}/").parse::<Url>() else {
         return;
     };
+    if let Some(window) = app.get_webview_window(MAIN) {
+        if window.is_visible().unwrap_or(false) {
+            present_window(app, &window);
+            return;
+        }
+        // 隐藏着的窗口是用户按了关闭按钮藏起来的（main.rs 的 CloseRequested）。这时候
+        // 绝不能只 `show()`：WebKitGTK 的 Web 进程一旦卡住，藏起来再拿出来还是最后
+        // 一帧，`reload()` 也只是往那个卡死的进程里投消息。只有销毁重建，新窗口才会
+        // 拿到全新的 Web/网络进程，页面才会真正重新加载。
+        rebuild_console(app, &window, url);
+        return;
+    }
+    // 正在重建：窗口暂时不存在但标签可能还没释放，别抢着再建一个。
+    if CONSOLE_REBUILDING.load(Ordering::SeqCst) {
+        return;
+    }
+    build_console(app, &url);
+}
+
+fn build_console(app: &AppHandle, url: &Url) {
     let opener = app.clone();
-    let built = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::External(url))
+    let built = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::External(url.clone()))
         .title("AgentBeacon")
         // 控制台用 1024×700 作为默认尺寸：内容本来就窄（max-w-6xl 撑不满 1200），
         // 窗口小一圈更紧凑，也减少每次重绘的像素面积（WebKit 软件渲染下直接换帧率）。
@@ -530,6 +606,44 @@ fn open_console_now(app: &AppHandle, addr: &str) {
             eprintln!("failed to open console: {error}");
         }
     }
+    CONSOLE_REBUILDING.store(false, Ordering::SeqCst);
+}
+
+/// 销毁并重建控制台窗口（换一个干净的 Web 进程）。
+///
+/// `destroy()` 发出去的消息要等主循环处理完才算窗口真的没了，所以重建挂在
+/// `Destroyed` 事件上；再用一个线程把重建任务投回主线程，避免在上一个窗口的
+/// 销毁回调里重入式地创建新窗口。
+fn rebuild_console(app: &AppHandle, window: &WebviewWindow, url: Url) {
+    if CONSOLE_REBUILDING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let listener_app = app.clone();
+    let next_url = url.clone();
+    window.on_window_event(move |event| {
+        if !matches!(event, WindowEvent::Destroyed) {
+            return;
+        }
+        let app = listener_app.clone();
+        let url = next_url.clone();
+        std::thread::spawn(move || {
+            let _ = app
+                .clone()
+                .run_on_main_thread(move || build_console(&app, &url));
+        });
+    });
+    if let Err(error) = window.destroy() {
+        CONSOLE_REBUILDING.store(false, Ordering::SeqCst);
+        eprintln!("failed to destroy console window: {error}");
+        present_window(app, window);
+        return;
+    }
+    // 兜底：万一 Destroyed 没送来（窗口已经先没了、或消息丢了），别把「正在重建」
+    // 永久卡住——那会让之后每次「打开控制台」都直接返回。
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(3));
+        CONSOLE_REBUILDING.store(false, Ordering::SeqCst);
+    });
 }
 
 fn terminate(child: &mut Child) {

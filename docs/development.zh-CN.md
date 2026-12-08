@@ -206,6 +206,15 @@ curl -X DELETE http://127.0.0.1:6980/api/v1/hooks   # 不重启服务即可清�
 
 如果运行中灯先短暂变绿再变黄，查看两条 `working` 记录之间是否夹着一条 `idle`。记录里的 `agent/session`、来源 `message` 和毫秒时间戳可以定位是哪个 hook 发出的。记录同时以 `info` 级别写入服务日志，关键字为 `hook journal`。
 
+### 桌面窗口卡死（Linux）
+
+症状是：托盘菜单还能点，「启动服务 / 停止服务」也有效，浏览器打开 `127.0.0.1:6980` 照样有数据，但窗口内容不再刷新、点什么都没反应。这时候卡住的是 WebKitGTK 的 Web 进程，不是服务和 Rust 侧——GTK 主循环、`agent-beacon` 子进程、Web 进程三者是分开的，只有渲染/网络进程僵死时表现就是这个样子。
+
+- 托盘「重新加载控制台」会把当前窗口**销毁重建**（也就是换一个全新的 Web 进程），页面会真正重新加载；「打开控制台」在窗口是隐藏状态时同样走这条路径，所以关掉窗口再打开一定能恢复，不会再把那一帧旧画面端出来。
+- 想定位是不是渲染层的问题，可以先用环境变量启动客户端排除：`WEBKIT_DISABLE_DMABUF_RENDERER=1 AgentBeaconApp`，仍卡再试 `WEBKIT_DISABLE_COMPOSITING_MODE=1 AgentBeaconApp`（WebKitGTK 2.42+ 的 DMA-BUF 渲染在部分 GPU 驱动上会整窗卡住；两者都会退回软件合成，和内部控制台实测用的那条路径一致）。
+- 控制台自己的范围也做了兜底：`/api/v1/state` 单次请求 5 秒超时，网络进程卡住时不会再让轮询循环悬在一个永不 settle 的 `fetch` 上；全屏 `backdrop-filter` 也从弹窗遮罩上去掉了（软件光栅化下每帧要重画整页）。
+- 「启动服务 / 停止服务」不再在 GTK 主线程里等子进程退出（最多 3 秒），点菜单不会再把窗口冻一下。
+
 ### 状态模型
 
 - Agent 状态：`idle`、`working`、`waiting`、`error`

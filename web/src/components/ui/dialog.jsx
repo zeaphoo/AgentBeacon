@@ -12,7 +12,9 @@ const DialogClose = DialogPrimitive.Close
 const DialogOverlay = React.forwardRef(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
-    className={cn('fixed inset-0 z-50 bg-black/70 backdrop-blur-sm', className)}
+    // 不要加 backdrop-blur：全屏 backdrop-filter 会让 WebKitGTK（软件光栅化路径）
+    // 每帧重新栅格化整个页面，是控制台卡顿/假死的头号开销；0.7 的黑底已经够分神了。
+    className={cn('fixed inset-0 z-50 bg-black/70', className)}
     {...props}
   />
 ))
