@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 English | [中文](CHANGELOG.zh-CN.md)
 
+## [0.3.3] - 2026-12-08
+
+Rolls up everything meant for `0.3.2` (that tag never produced a release — the macOS arm64 runner could not be acquired, so the publish job was skipped) plus one more fix in the console's polling loop.
+
+### Fixed
+
+- **A frozen window recovers when you reopen it.** On Linux the console's web view (WebKitGTK) can wedge while the service and the tray keep working — the tray still starts/stops the service and a browser on `127.0.0.1:6980` still shows live data — but the window stops updating. Closing the window only hid it, and *Open console* brought back that same dead frame. Reopening now destroys and recreates the window, so the page loads in a fresh web process and you always get a working view back.
+- **Reload console.** A new tray item (`重新加载控制台`) recreates the console window on demand, without quitting the app.
+- **No stale console after stopping the service.** The window is destroyed instead of being hidden with its stale page kept in memory, so the next start always opens a freshly loaded console.
+- **Tray start/stop no longer freezes the window.** Stopping the service can wait up to 3 s for a graceful exit; that wait no longer happens on the UI thread.
+- **The console can no longer hang on a stuck request.** `/api/v1/state` polling now aborts a request after 5 s, and it keeps a **single** request in flight: previously every hide/show of the window could start another parallel request, which doubled the store writes (and full-page re-renders) and — while a request was stuck — left one more never-settling fetch in WebKit's network process each time. The page recovers on its own once the service is back.
+- **Fewer pointless re-renders.** An unchanged `304` response no longer notifies the whole UI every second, and the Lights page only runs its countdown timer while a manual override is actually active.
+- Dialog overlays no longer use a full-screen `backdrop-filter`, which forced WebKit to repaint the whole page every frame under software rasterization.
+
+If a window still freezes, the renderer is at fault: try `WEBKIT_DISABLE_DMABUF_RENDERER=1 AgentBeaconApp`, and `WEBKIT_DISABLE_COMPOSITING_MODE=1` if needed (see the development docs).
+
 ## [0.3.2] - 2026-12-08
+
+Unpublished: the macOS arm64 runner could not be acquired, so no release was produced. Use `0.3.3`.
 
 ### Fixed
 
