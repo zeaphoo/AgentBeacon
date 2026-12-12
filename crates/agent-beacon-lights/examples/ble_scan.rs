@@ -1,4 +1,4 @@
-//! 诊断工具：扫一遍 BLE 广播，看看能不能找到 AgentCore-Light。
+//! 诊断工具：扫一遍 BLE 广播，看看能不能找到 AgentCore-Light 或蓝牙款 MLight。
 //!
 //! ```bash
 //! cargo run -p agent-beacon-lights --example ble_scan -- 8
@@ -15,12 +15,13 @@ fn main() {
         .unwrap_or(6);
     println!("scanning BLE for {secs}s ...");
     match agent_beacon_lights::ble::scan(Duration::from_secs(secs)) {
-        Ok(devices) if devices.is_empty() => println!("no AgentCore-Light found"),
+        Ok(devices) if devices.is_empty() => println!("no Bluetooth status light found"),
         Ok(devices) => {
             for device in devices {
                 println!(
-                    "{}  {}",
+                    "{}  {:<10} {}",
                     device.address,
+                    device.model.as_str(),
                     device.name.unwrap_or_else(|| "-".to_string())
                 );
             }

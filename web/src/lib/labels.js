@@ -108,6 +108,21 @@ export function profileLabel(profile, t) {
   return key ? t(key) : profile
 }
 
+// MLight 蓝牙款与 USB 款共用同一套 profile，但它们是不同的商品：蓝牙款按
+// `MLight-1005-*` / `MLight-1007-*` 广播，控制台需要把型号说清楚（1005 三灯珠、
+// 1007 单灯珠）。USB 款继续用原来的 profile 名称。
+const BLE_PROFILE_KEYS = {
+  'mlight-3led': 'profile.mlight-3led.ble',
+  'mlight-single': 'profile.mlight-single.ble',
+}
+
+export function deviceProfileLabel(profile, port, t) {
+  if (connectionKind(port) === 'bluetooth' && BLE_PROFILE_KEYS[profile]) {
+    return t(BLE_PROFILE_KEYS[profile])
+  }
+  return profileLabel(profile, t)
+}
+
 
 const CONNECTION_KEYS = {
   bluetooth: 'connection.bluetooth',

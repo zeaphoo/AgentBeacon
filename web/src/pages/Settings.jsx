@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, RefreshCw, Server, Usb } from 'lucide-react'
 import { useBeaconStore } from '../store/beacon'
 import { useI18n } from '../i18n'
-import { AGGREGATE_KEYS, EFFECTS, connectionLabel, profileLabel } from '../lib/labels'
+import {
+  AGGREGATE_KEYS,
+  EFFECTS,
+  connectionLabel,
+  deviceProfileLabel,
+  profileLabel,
+} from '../lib/labels'
 import AgentLogo from '../components/AgentLogo'
 import HookLogDialog from '../components/HookLogDialog'
 import { agentLogoId } from '../lib/agents'
@@ -456,7 +462,7 @@ export default function Settings() {
                                 <span className="text-sm font-medium">
                                   {light.label ??
                                     (profile
-                                      ? profileLabel(profile, t)
+                                      ? deviceProfileLabel(profile, port, t)
                                       : connectionLabel(port, t))}
                                 </span>
                                 <Badge

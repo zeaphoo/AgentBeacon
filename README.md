@@ -30,7 +30,7 @@ Runs fully local on `127.0.0.1:6980` — no account, no telemetry.
 ## Features
 
 - **Real-time agent status** — aggregate `idle`, `working`, `waiting`, and `error` sessions into one semantic state.
-- **USB status lights** — MLight single/3-LED and YH50-RGY-J support, with hot-plug discovery and per-device profiles.
+- **USB status lights** — MLight single/3-LED (USB CDC or the new Bluetooth models), YH50-RGY-J, AgentCore-Light/Halo and PromLight, with hot-plug discovery and per-device profiles.
 - **Device capabilities** — brightness and buzzer features are shown per device and per supported model.
 - **Web console** — status overview, manual light control, automatic settings save, device bindings, and supported-device reference.
 - **Desktop app** — splash screen, tray controls, launch at login, and supervised local service for Linux, macOS, and Windows.
@@ -58,13 +58,21 @@ The animation is vector SVG (SMIL), so it stays sharp at any zoom and weighs ~15
 
 | Photo | Profile | Connection | Brightness | Buzzer | Pick | Buy | Notes |
 | --- | --- | --- | :---: | :---: | :---: | --- | --- |
-| — | `mlight-single` | USB CDC | ✅ | — | — | — | Single-LED RGB status light (technical profile only, no separate listing) |
-| <img src="docs/assets/mlight.png" height="48" alt="MLight" /> | `mlight-3led` | USB CDC | ✅ | — | ✅ | [Taobao](https://item.taobao.com/item.htm?id=1086328824173&skuId=6321112478105) | Three-LED RGB status light |
+| — | `mlight-single` | USB CDC / BLE | ✅ | — | — | — | Single-LED RGB status light (technical profile only, no separate listing); `MLight-1007-*` Bluetooth models map here |
+| <img src="docs/assets/mlight.png" height="48" alt="MLight" /> | `mlight-3led` | USB CDC / BLE | ✅ | — | ✅ | [Taobao](https://item.taobao.com/item.htm?id=1086328824173&skuId=6321112478105) | Three-LED RGB status light; the new Bluetooth model advertises as `MLight-1005-XXXX` |
 | — | `yh50-rgy-j` | USB serial / libusb | — | ✅ | — | — | Tri-color LED with buzzer |
 | <img src="docs/assets/agentcore-light.png" height="48" alt="AgentCore-Light" /> | `agentcore-light` | USB CDC / Bluetooth SPP / BLE (NUS) | ✅ | ✅ | — | [Taobao](https://item.taobao.com/item.htm?id=1059050729014&skuId=6102524545314) | Text-line status light; auto-detected by VID `4C4A:4155`, Espressif `303A` + product name, Bluetooth SPP port + `HELLO` handshake, or a BLE advertisement with the NUS service |
 | <img src="docs/assets/agentcore-halo.png" height="48" alt="AgentCore-Halo" /> | `agentcore-halo` | USB CDC / Bluetooth SPP / BLE (NUS) | ✅ | ✅ | ✅ | [Taobao](https://item.taobao.com/item.htm?id=1095793862793&skuId=6317726979193) | Halo desk light speaking the same text-line protocol; recognised from the `AgentCore-Halo` / `AgentCore-Halo-BLE` name, and shows its device name, firmware and battery (Light reports battery too) |
 
 The **Pick** column is the maintainers' recommendation: `mlight-3led` (three LEDs, clearest status) and `agentcore-halo` (USB + Bluetooth, battery telemetry). More purchase links and photos: [Hardware purchase links](docs/hardware-purchase.md).
+
+The Bluetooth MLight models (`MLight-1005-*` / `MLight-1007-*`) speak the same text-line
+protocol over a private GATT service (`8f2d1007-…`) and need a one-time ownership check:
+the service reads the lamp identity with `STATUS`, then claims it with `BLE_CLAIM_<token>`
+(or `BLE_AUTH_<token>` when this computer already claimed it). The token is generated once and
+stored in `mlight.bluetooth_token`. Trace both in
+[`docs/MLight-ble-protocol.md`](docs/MLight-ble-protocol.md); the vendor app can no longer
+control a lamp claimed by AgentBeacon until its Bluetooth key is held for 3 s to reset ownership.
 
 The web console displays the supported capabilities as feature badges on each connected device. AgentCore devices also show their self-reported name (`AgentCore-Halo-BLE`, …), firmware version and, for `agentcore-light` / `agentcore-halo`, the battery telemetry from the device's `CHG:` reports. Protocol differences between the two AgentCore models are documented in [`docs/AgentCore-Halo-serial-protocol.md`](docs/AgentCore-Halo-serial-protocol.md).
 
@@ -161,6 +169,7 @@ The built-in integrations are shipped with the service and can be installed or u
 - [中文文档](README.zh-CN.md)
 - [Changelog](CHANGELOG.md) · [中文更新日志](CHANGELOG.zh-CN.md)
 - [MLight protocol](docs/MLight-serial-protocol.md)
+- [MLight Bluetooth protocol](docs/MLight-ble-protocol.md)
 - [YH50-RGY-J protocol](docs/YH50-RGY-J-serial-protocol.md)
 - [AgentCore-Light protocol](docs/AgentCore-Light-serial-protocol.md)
 - [PromLight protocol (BLE HID)](docs/PromLight-ble-hid-protocol.md)

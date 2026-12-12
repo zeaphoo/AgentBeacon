@@ -60,6 +60,26 @@ pub fn plan_for(profile: DeviceProfile, effect: Effect, options: PlanOptions) ->
     }
 }
 
+/// 需要主机在灯效持续期间循环重放的一步命令。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepeatStep {
+    pub bytes: Vec<u8>,
+    /// 发出这条命令后，等多久再发下一步。
+    pub delay_ms: u64,
+}
+
+/// 灯效需要主机周期性驱动时返回循环步骤（现在只有 MLight 的告警闪烁）。
+///
+/// actor 在期望灯效不变时按 `delay_ms` 依次发送，发完最后一步回到第一步；
+/// 固件的 `_BLINK` 是有限时长动画，重发会在中间留下暗场，所以改由主机切
+/// `RED_ON` / `RED_OFF`。
+pub fn repeat_for(profile: DeviceProfile, effect: Effect) -> Option<Vec<RepeatStep>> {
+    match profile {
+        DeviceProfile::MlightSingle | DeviceProfile::Mlight3Led => mlight::repeat_steps(effect),
+        _ => None,
+    }
+}
+
 /// 一台设备的目标状态。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DeviceDesired {

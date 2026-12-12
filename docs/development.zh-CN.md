@@ -226,6 +226,7 @@ curl -X DELETE http://127.0.0.1:6980/api/v1/hooks   # 不重启服务即可清�
 ## 硬件协议
 
 - [MLight 串口协议](MLight-serial-protocol.md)
+- [MLight 蓝牙协议（1005 / 1007）](MLight-ble-protocol.md)
 - [YH50-RGY-J 串口协议](YH50-RGY-J-serial-protocol.md)
 - [AgentCore-Light 协议（USB / 蓝牙 SPP / BLE）](AgentCore-Light-serial-protocol.md)
 - [PromLight 协议（BLE HID）](PromLight-ble-hid-protocol.md)

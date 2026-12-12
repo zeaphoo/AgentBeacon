@@ -7,6 +7,18 @@
 
 [English](CHANGELOG.md) | 中文
 
+## [Unreleased]
+
+### 修复
+
+- **MLight 的「错误」红闪会持续整个时长。** 固件的 `_BLINK` 是有限时长动画且长度不固定（约 2–10 秒），手动覆盖 `alert` 30 秒会提前熄灭；而重发 `RED_BLINK` 又会在两段动画之间留下 2–3 秒的黑暗空档。现在改由 actor 直接驱动闪烁：先发 `RED_ON`，之后每 500 ms 交替 `RED_OFF` / `RED_ON`，灯效持续多久就闪多久。
+- **MLight 的「需要关注」恢复橙色常亮。** 控制台一直把 `attention` 描述为「橙色常亮」，但 MLight 映射成 `YELLOW_BLINK`；1005 固件的 `_BLINK` 是有限时长动画（约十来秒），手动覆盖看起来远没到 30 秒就结束了。现在 MLight 的 `attention` 发 `YELLOW_ON`；`alert` 改由主机侧驱动闪烁（见上）。
+- **蓝牙款 MLight 在控制台里按真实型号显示。** 走 `ble:` 链路的设备显示为「MLight 1005 蓝牙款（三灯珠）」/「MLight 1007 蓝牙款（单灯珠）」，不再只显示通用的「MLight 三灯珠」，一眼能看出是蓝牙版。
+
+### 新增
+
+- **MLight 蓝牙状态灯。** 新的 `MLight-1005-*` / `MLight-1007-*` 款会自动通过 BLE 发现，命令语法与 USB 款完全相同，控制台里当作普通灯具展示。它用私有 GATT 服务（`8f2d1007-…`，RX `8f2d2007-…`，TX `8f2d3007-…`），连上后要先做一次归属校验：先用 `STATUS` 读设备身份，再用 `BLE_CLAIM_<token>` 认领（灯已属于本机时回退到 `BLE_AUTH_<token>`）。32 位十六进制令牌只生成一次，保存在 `mlight.bluetooth_token`；已被别的电脑认领的灯需要长按蓝牙键 3 秒清除归属后重新认领。`MLight-1005-*` 映射到 `mlight-3led`，`MLight-1007-*` 映射到 `mlight-single`，`devices` 里写 `ble:<地址>` 的绑定同样有效。细节见 [`docs/MLight-ble-protocol.md`](docs/MLight-ble-protocol.md)。
+
 ## [0.3.3] - 2026-12-08
 
 汇总 `0.3.2` 本来要发的内容（那个 tag 没能出包：macOS arm64 的 runner 一直分配不到，publish 被跳过），外加一处控制台轮询的修复。

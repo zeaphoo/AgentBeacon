@@ -226,6 +226,7 @@ What it looks like: the tray menu still works, **Start service** / **Stop servic
 ## Hardware protocols
 
 - [MLight serial protocol](MLight-serial-protocol.md)
+- [MLight Bluetooth protocol (1005 / 1007)](MLight-ble-protocol.md)
 - [YH50-RGY-J serial protocol](YH50-RGY-J-serial-protocol.md)
 - [AgentCore-Light protocol (USB / Bluetooth SPP / BLE)](AgentCore-Light-serial-protocol.md)
 - [PromLight protocol (BLE HID)](PromLight-ble-hid-protocol.md)

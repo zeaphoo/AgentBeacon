@@ -21,13 +21,13 @@ import {
   aggregateLabel,
   capabilitiesForProfile,
   connectionLabel,
+  deviceProfileLabel,
   effectLabel,
   effectTone,
   formatAge,
   formatCountdown,
   formatDateTime,
   formatUptime,
-  profileLabel,
   stateLabel,
   stateTone,
 } from '../lib/labels'
@@ -540,7 +540,7 @@ export default function Dashboard() {
                           <div className="truncate text-xs text-muted-foreground">
                             {light.label ??
                               (runtime
-                                ? profileLabel(runtime.profile, t)
+                                ? deviceProfileLabel(runtime.profile, runtime.port, t)
                                 : light.device)}
                           </div>
                           <div className="text-base font-semibold">

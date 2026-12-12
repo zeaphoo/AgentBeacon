@@ -1,6 +1,6 @@
-//! AgentCore-Light 的 BLE（Nordic UART Service）链路。
+//! 蓝牙状态灯链路：AgentCore-Light 的 BLE（Nordic UART Service）与 MLight 蓝牙款。
 //!
-//! 设备用 NUS 暴露同一套文本行协议：
+//! AgentCore 用 NUS 暴露同一套文本行协议：
 //!
 //! | 用途 | UUID |
 //! | --- | --- |
@@ -8,10 +8,22 @@
 //! | RX（主机 → 设备，Write） | `6e400002-b5a3-f393-e0a9-e50e24dcca9e` |
 //! | TX（设备 → 主机，Notify） | `6e400003-b5a3-f393-e0a9-e50e24dcca9e` |
 //!
+//! MLight 蓝牙款（`MLight-1005-*` / `MLight-1007-*`）用私有服务，命令语法相同，
+//! 但连上后必须先读 `STATUS` 身份、再用 `BLE_CLAIM_<token>` / `BLE_AUTH_<token>`
+//! 完成归属校验（细节见 [`crate::mlight`] 与 `docs/MLight-ble-protocol.md`）：
+//!
+//! | 用途 | UUID |
+//! | --- | --- |
+//! | Service | `8f2d1007-7e8f-4e45-9a54-a804eb761600` |
+//! | RX（主机 → 设备，Write） | `8f2d2007-7e8f-4e45-9a54-a804eb761600` |
+//! | TX（设备 → 主机，Notify） | `8f2d3007-7e8f-4e45-9a54-a804eb761600` |
+//!
 //! 与串口的两点差异：
 //!
-//! * BLE 不做 `HELLO` 握手，连上直接发命令（设备只会回 `STATUS:` / `CHG:` 等上报）；
-//! * 写入要按 MTU 分片（默认 20 字节），不支持无响应写时降级为带响应写。
+//! * AgentCore 的 BLE 不做 `HELLO` 握手，连上直接发命令（设备只回 `STATUS:` / `CHG:` 等上报）；
+//!   MLight 蓝牙款则先 `STATUS` 读身份、再做 `BLE_CLAIM_` / `BLE_AUTH_` 归属校验；
+//! * 写入要分片：AgentCore 按 `MTU-3`，MLight 与厂商实现一致固定 20 字节；
+//!   不支持无响应写时降级为带响应写。
 //!
 //! `Transport` 是同步 trait，而 btleplug 是 async，因此这里把连接与读写放进一个
 //! 专用后台线程里跑（自带 current-thread runtime），调用方通过 channel 交互：
@@ -27,20 +39,100 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use btleplug::api::{
-    Central, CharPropFlags, Characteristic, Manager as _, Peripheral as _, ScanFilter, WriteType,
+    Central, CharPropFlags, Characteristic, Manager as _, Peripheral as _, ScanFilter,
+    ValueNotification, WriteType,
 };
 use btleplug::platform::{Adapter, Manager, Peripheral};
-use futures_util::StreamExt as _;
+use futures_util::{Stream, StreamExt as _};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use uuid::Uuid;
 
 use agent_beacon_core::DeviceProfile;
 
+use crate::mlight;
 use crate::transport::{split_lines, Transport};
 
 pub const NUS_SERVICE: Uuid = Uuid::from_u128(0x6e400001_b5a3_f393_e0a9_e50e24dcca9e);
 pub const NUS_RX: Uuid = Uuid::from_u128(0x6e400002_b5a3_f393_e0a9_e50e24dcca9e);
 pub const NUS_TX: Uuid = Uuid::from_u128(0x6e400003_b5a3_f393_e0a9_e50e24dcca9e);
+
+/// 蓝牙灯家族：两套完全不同的 GATT 服务。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BleModel {
+    /// AgentCore-Light / Halo：Nordic UART Service。
+    AgentCore,
+    /// MLight 蓝牙款（`MLight-1005-*` / `MLight-1007-*`）：私有服务 + 归属校验。
+    Mlight,
+}
+
+impl BleModel {
+    pub fn protocol(self) -> BleProtocol {
+        match self {
+            BleModel::AgentCore => BleProtocol {
+                model: self,
+                service: NUS_SERVICE,
+                rx: NUS_RX,
+                tx: NUS_TX,
+                handshake: BleHandshake::None,
+            },
+            BleModel::Mlight => BleProtocol {
+                model: self,
+                service: mlight::BLE_SERVICE,
+                rx: mlight::BLE_RX,
+                tx: mlight::BLE_TX,
+                handshake: BleHandshake::None,
+            },
+        }
+    }
+
+    /// 这个型号下广播名对应的设备 profile；认不出名字时用该家族的代表型号。
+    pub fn profile(self, name: Option<&str>) -> DeviceProfile {
+        match self {
+            BleModel::AgentCore => name
+                .and_then(profile_for_name)
+                .unwrap_or(DeviceProfile::AgentCore),
+            BleModel::Mlight => name
+                .and_then(mlight_profile_for_name)
+                .unwrap_or(DeviceProfile::Mlight3Led),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BleModel::AgentCore => "agentcore",
+            BleModel::Mlight => "mlight",
+        }
+    }
+}
+
+/// 一套 GATT 服务的参数与连上后的握手方式。
+#[derive(Debug, Clone)]
+pub struct BleProtocol {
+    pub model: BleModel,
+    pub service: Uuid,
+    pub rx: Uuid,
+    pub tx: Uuid,
+    handshake: BleHandshake,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum BleHandshake {
+    /// 连上就能发命令（AgentCore）。
+    None,
+    /// 先 `STATUS` 读身份，再 `BLE_CLAIM_` / `BLE_AUTH_`（MLight 蓝牙款）。
+    Mlight { token: String },
+}
+
+impl BleProtocol {
+    fn mlight(token: &str) -> Self {
+        Self {
+            handshake: BleHandshake::Mlight {
+                token: token.to_string(),
+            },
+            ..BleModel::Mlight.protocol()
+        }
+    }
+}
 
 /// AgentCore-Light 广播名 / 本地名前缀；改名后仍是这个前缀（`SET_BT_NAME` 限制）。
 pub const LIGHT_NAME_PREFIX: &str = "agentcore-light";
@@ -55,21 +147,30 @@ const DEFAULT_CHUNK: usize = 20;
 const SCAN_TIMEOUT: Duration = Duration::from_secs(10);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+/// 一次连接 + 身份查询 + 归属校验的总预算（扫描另算）。
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
 /// 同一条通知在 BlueZ 上会来两次，这个窗口内的重复行丢掉。
 const DUPLICATE_WINDOW: Duration = Duration::from_millis(300);
 
-/// 扫描到的一台 AgentCore-Light。
+/// 扫描到的一台蓝牙灯。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BleDiscovery {
     /// 形如 `aa:bb:cc:dd:ee:ff`；BLE 地址与经典蓝牙 SPP 地址不同（协议文档 §2.3）。
     pub address: String,
     pub name: Option<String>,
+    /// 属于哪一套 GATT 服务（决定握手方式与 profile）。
+    pub model: BleModel,
 }
 
 impl BleDiscovery {
     /// 设备 id：`ble:<address>`，与串口的 `serial:`/`port:` 命名区分开。
     pub fn device_id(&self) -> String {
         format!("ble:{}", self.address.to_lowercase())
+    }
+
+    /// 广播名对应的 profile（MLight 1007 是单灯珠，1005 是三灯珠）。
+    pub fn profile(&self) -> DeviceProfile {
+        self.model.profile(self.name.as_deref())
     }
 }
 
@@ -89,6 +190,26 @@ pub fn profile_for_name(name: &str) -> Option<DeviceProfile> {
         Some(DeviceProfile::AgentCore)
     } else {
         None
+    }
+}
+
+/// 按广播名判断 MLight 蓝牙款的型号：1007 是单灯珠（三颗串联同色），1005 是三灯珠。
+pub fn mlight_profile_for_name(name: &str) -> Option<DeviceProfile> {
+    let name = name.trim().to_lowercase();
+    if name.starts_with("mlight-1007-") || name.starts_with("mlight-1006-") {
+        Some(DeviceProfile::MlightSingle)
+    } else if name.starts_with("mlight-1005-") {
+        Some(DeviceProfile::Mlight3Led)
+    } else {
+        None
+    }
+}
+
+/// 名字是否属于某一套 BLE 协议。
+pub fn name_matches_model(name: &str, model: BleModel) -> bool {
+    match model {
+        BleModel::AgentCore => name_matches(name),
+        BleModel::Mlight => mlight::is_bluetooth_name(name),
     }
 }
 
@@ -159,9 +280,28 @@ impl KnownLink {
             Self::Spp { name, .. } => name.as_deref(),
         }
     }
+
+    /// 这条记录属于哪套 BLE 服务（SPP 记录固定按 AgentCore 处理）。
+    pub fn model(&self) -> BleModel {
+        match self {
+            Self::Ble(discovery) => discovery.model,
+            Self::Spp { .. } => BleModel::AgentCore,
+        }
+    }
+
+    /// 这条记录对应的设备 profile。
+    pub fn profile(&self) -> DeviceProfile {
+        match self {
+            Self::Ble(discovery) => discovery.profile(),
+            Self::Spp { .. } => self
+                .name()
+                .and_then(profile_for_name)
+                .unwrap_or(DeviceProfile::AgentCore),
+        }
+    }
 }
 
-/// 列出 BlueZ 已知的 AgentCore-Light 链路（不扫描、不需要广播）。
+/// 列出 BlueZ 已知的蓝牙灯链路（不扫描、不需要广播）。
 pub fn known_links() -> Result<Vec<KnownLink>, String> {
     let runtime = runtime()?;
     runtime.block_on(async move {
@@ -182,9 +322,22 @@ pub fn known_links() -> Result<Vec<KnownLink>, String> {
                 .filter(|name| !name.trim().is_empty());
             let address = peripheral.address().to_string();
             let advertises_nus = properties.services.contains(&NUS_SERVICE);
+            let advertises_mlight = properties.services.contains(&mlight::BLE_SERVICE);
             let advertises_spp = properties.services.contains(&SPP_SERVICE);
             if advertises_nus {
-                found.push(KnownLink::Ble(BleDiscovery { address, name }));
+                found.push(KnownLink::Ble(BleDiscovery {
+                    address,
+                    name,
+                    model: BleModel::AgentCore,
+                }));
+                continue;
+            }
+            if advertises_mlight || name.as_deref().is_some_and(mlight::is_bluetooth_name) {
+                found.push(KnownLink::Ble(BleDiscovery {
+                    address,
+                    name,
+                    model: BleModel::Mlight,
+                }));
                 continue;
             }
             // 经典蓝牙那条：名字恰好是 `AgentCore-Light`（或带 SPP 服务）。
@@ -202,7 +355,7 @@ pub fn known_links() -> Result<Vec<KnownLink>, String> {
     })
 }
 
-/// 扫描一次广播，返回所有像 AgentCore-Light 的设备（按名字前缀或 NUS service 判断）。
+/// 扫描一次广播，返回所有能识别的蓝牙灯（AgentCore 按名字/NUS，MLight 按名字/服务）。
 ///
 /// 需要拔掉 USB：插着线时设备不广播，扫不到是正常的。
 pub fn scan(timeout: Duration) -> Result<Vec<BleDiscovery>, String> {
@@ -232,16 +385,28 @@ pub fn scan(timeout: Duration) -> Result<Vec<BleDiscovery>, String> {
                         .or_else(|| properties.advertisement_name.clone())
                 })
                 .filter(|name| !name.trim().is_empty());
-            let advertises_nus = properties
-                .as_ref()
-                .is_some_and(|properties| properties.services.contains(&NUS_SERVICE));
-            if !looks_like_ble(name.as_deref(), advertises_nus) {
+            let services = properties.as_ref().map(|properties| &properties.services);
+            let address = peripheral.address().to_string();
+
+            let advertises_nus = services.is_some_and(|services| services.contains(&NUS_SERVICE));
+            if looks_like_ble(name.as_deref(), advertises_nus) {
+                found.push(BleDiscovery {
+                    address: address.clone(),
+                    name: name.clone(),
+                    model: BleModel::AgentCore,
+                });
                 continue;
             }
-            found.push(BleDiscovery {
-                address: peripheral.address().to_string(),
-                name,
-            });
+
+            let advertises_mlight =
+                services.is_some_and(|services| services.contains(&mlight::BLE_SERVICE));
+            if advertises_mlight || name.as_deref().is_some_and(mlight::is_bluetooth_name) {
+                found.push(BleDiscovery {
+                    address,
+                    name,
+                    model: BleModel::Mlight,
+                });
+            }
         }
         Ok(found)
     })
@@ -263,10 +428,26 @@ enum Command {
 }
 
 impl BleTransport {
-    /// 连接指定地址（或广播名前缀匹配的第一台）。
+    /// 连接指定地址（或广播名前缀匹配的第一台）AgentCore-Light。
     ///
     /// `selector` 可以是 `aa:bb:cc:dd:ee:ff`、`ble:aa:bb:...`，或 `name:AgentCore-Light-BLE`。
     pub fn open(selector: &str) -> Result<Self, String> {
+        Self::open_with(selector, BleModel::AgentCore.protocol(), "agentcore-ble")
+    }
+
+    /// 连接 MLight 蓝牙款（`MLight-1005-*` / `MLight-1007-*`）。
+    ///
+    /// 连上后会先用 `STATUS` 读身份，再用 `token` 完成`BLE_CLAIM_` / `BLE_AUTH_` 归属校验；
+    /// 手接失败直接返回错误，不会把别的蓝牙设备当成灯。
+    pub fn open_mlight(selector: &str, token: &str) -> Result<Self, String> {
+        let token = token.trim();
+        if token.len() != mlight::BLE_TOKEN_LEN || !token.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err("mlight bluetooth token must be 32 hexadecimal characters".to_string());
+        }
+        Self::open_with(selector, BleProtocol::mlight(token), "mlight-ble")
+    }
+
+    fn open_with(selector: &str, protocol: BleProtocol, thread_name: &str) -> Result<Self, String> {
         let selector = selector.trim().to_string();
         let lines = Arc::new(Mutex::new(Vec::new()));
         let connected = Arc::new(AtomicBool::new(false));
@@ -276,10 +457,11 @@ impl BleTransport {
         let worker_lines = lines.clone();
         let worker_connected = connected.clone();
         let worker = std::thread::Builder::new()
-            .name("agentcore-ble".to_string())
+            .name(thread_name.to_string())
             .spawn(move || {
                 run_worker(
                     selector,
+                    protocol,
                     command_rx,
                     worker_lines,
                     worker_connected,
@@ -288,7 +470,8 @@ impl BleTransport {
             })
             .map_err(|error| format!("failed to start BLE worker: {error}"))?;
 
-        match ready_rx.recv_timeout(CONNECT_TIMEOUT + SCAN_TIMEOUT) {
+        let budget = CONNECT_TIMEOUT + SCAN_TIMEOUT + HANDSHAKE_TIMEOUT;
+        match ready_rx.recv_timeout(budget) {
             Ok(Ok(address)) => Ok(Self {
                 commands,
                 lines,
@@ -302,7 +485,7 @@ impl BleTransport {
             }
             Err(RecvTimeoutError::Timeout) => Err(format!(
                 "BLE connection timed out after {} s; the device only advertises while unplugged from USB",
-                (CONNECT_TIMEOUT + SCAN_TIMEOUT).as_secs()
+                budget.as_secs()
             )),
             Err(RecvTimeoutError::Disconnected) => Err("BLE worker stopped unexpectedly".to_string()),
         }
@@ -379,6 +562,7 @@ async fn first_adapter() -> Result<Adapter, String> {
 /// 扫描并连接目标设备，返回 (peripheral, RX 特征, TX 特征, 实际地址)。
 async fn connect(
     selector: &str,
+    protocol: &BleProtocol,
 ) -> Result<(Peripheral, Characteristic, Characteristic, String), String> {
     let adapter = first_adapter().await?;
 
@@ -388,23 +572,24 @@ async fn connect(
         .await
         .map_err(|error| format!("failed to list known Bluetooth devices: {error}"))?;
     let mut target = None;
+    let mut fallback = None;
     for peripheral in known {
-        if !matches_selector(&peripheral, selector).await {
+        if !matches_selector(&peripheral, selector, protocol).await {
             continue;
         }
-        let advertises_nus = peripheral
-            .properties()
-            .await
-            .ok()
-            .flatten()
-            .is_some_and(|properties| properties.services.contains(&NUS_SERVICE));
-        if advertises_nus {
+        if advertises(&peripheral, protocol).await {
             target = Some(peripheral);
             break;
         }
+        // 系统记着这条链路但广播里没有 service UUID（已连接过的设备常见）：
+        // 先当备用，真正连上后特征不存在会被拒绝。
+        fallback.get_or_insert(peripheral);
+    }
+    if target.is_none() {
+        target = fallback;
     }
     if let Some(peripheral) = target {
-        return connect_peripheral(peripheral, selector).await;
+        return connect_peripheral(peripheral, protocol, selector).await;
     }
 
     adapter
@@ -419,19 +604,13 @@ async fn connect(
             .peripherals()
             .await
             .map_err(|error| format!("failed to list BLE peripherals: {error}"))?;
-        // 名字匹配可能命中同一台设备的经典广播；优先挑广播了 NUS service 的那条。
+        // 名字匹配可能命中同一台设备的其它广播；优先挑广播了目标 service 的那条。
         let mut fallback = None;
         for peripheral in peripherals {
-            if !matches_selector(&peripheral, selector).await {
+            if !matches_selector(&peripheral, selector, protocol).await {
                 continue;
             }
-            let advertises_nus = peripheral
-                .properties()
-                .await
-                .ok()
-                .flatten()
-                .is_some_and(|properties| properties.services.contains(&NUS_SERVICE));
-            if advertises_nus {
+            if advertises(&peripheral, protocol).await {
                 target = Some(peripheral);
                 break;
             }
@@ -452,43 +631,99 @@ async fn connect(
             "{selector} not found in BLE scan; the device stops advertising while USB is plugged in"
         )
     })?;
-    connect_peripheral(peripheral, selector).await
+    connect_peripheral(peripheral, protocol, selector).await
 }
 
-/// 连接选定的设备、发现服务并订阅 NUS TX。
+/// 设备是否广播了目标服务（名字不可靠时这是唯一的硬证据）。
+async fn advertises(peripheral: &Peripheral, protocol: &BleProtocol) -> bool {
+    peripheral
+        .properties()
+        .await
+        .ok()
+        .flatten()
+        .is_some_and(|properties| properties.services.contains(&protocol.service))
+}
+
+/// 连接选定的设备、发现服务并订阅 TX。
 async fn connect_peripheral(
     peripheral: Peripheral,
+    protocol: &BleProtocol,
     selector: &str,
 ) -> Result<(Peripheral, Characteristic, Characteristic, String), String> {
     peripheral
         .connect_with_timeout(CONNECT_TIMEOUT)
         .await
-        .map_err(|error| format!("failed to connect to {}: {error}", selector))?;
+        .map_err(|error| {
+            explain_ble_error(
+                protocol.model,
+                format!("failed to connect to {selector}: {error}"),
+            )
+        })?;
     peripheral
         .discover_services_with_timeout(CONNECT_TIMEOUT)
         .await
-        .map_err(|error| format!("failed to discover BLE services: {error}"))?;
+        .map_err(|error| {
+            explain_ble_error(
+                protocol.model,
+                format!("failed to discover BLE services: {error}"),
+            )
+        })?;
 
     let characteristics: BTreeSet<Characteristic> = peripheral.characteristics();
-    let rx = characteristics
-        .iter()
-        .find(|characteristic| characteristic.uuid == NUS_RX)
-        .cloned()
-        .ok_or_else(|| "device has no NUS RX characteristic".to_string())?;
-    let tx = characteristics
-        .iter()
-        .find(|characteristic| characteristic.uuid == NUS_TX)
-        .cloned()
-        .ok_or_else(|| "device has no NUS TX characteristic".to_string())?;
-    peripheral
-        .subscribe(&tx)
-        .await
-        .map_err(|error| format!("failed to subscribe to NUS TX: {error}"))?;
+    let find = |uuid: Uuid, role: &str| {
+        characteristics
+            .iter()
+            .find(|characteristic| {
+                characteristic.uuid == uuid && characteristic.service_uuid == protocol.service
+            })
+            .cloned()
+            .ok_or_else(|| {
+                format!(
+                    "device has no {} characteristic ({role})",
+                    protocol.model.as_str()
+                )
+            })
+    };
+    let rx = find(protocol.rx, "RX/write")?;
+    let tx = find(protocol.tx, "TX/notify")?;
+    peripheral.subscribe(&tx).await.map_err(|error| {
+        explain_ble_error(
+            protocol.model,
+            format!(
+                "failed to subscribe to {} TX: {error}",
+                protocol.model.as_str()
+            ),
+        )
+    })?;
     let address = peripheral.address().to_string().to_lowercase();
     Ok((peripheral, rx, tx, address))
 }
 
-async fn matches_selector(peripheral: &Peripheral, selector: &str) -> bool {
+/// 蓝牙错误补充提示：MLight 蓝牙款的 RX 特征要求加密链路，未配对时写入会失败。
+///
+/// 厂商上位机会弹“需要加密配对”并引导手动配对；AgentBeacon 不做自己的配对 UI，
+/// 这里把系统层错误翻译成一行可执行的提示，写进设备的 `last_error`。
+fn explain_ble_error(model: BleModel, error: impl std::fmt::Display) -> String {
+    let text = error.to_string();
+    let lowered = text.to_lowercase();
+    let needs_encryption = model == BleModel::Mlight
+        && (lowered.contains("encrypt")
+            || lowered.contains("authentic")
+            || lowered.contains("unauthorized")
+            || lowered.contains("not permitted")
+            || lowered.contains("insufficient")
+            || text.contains("80650005")
+            || text.contains("8065000F"));
+    if needs_encryption {
+        format!(
+            "{text}; the MLight Bluetooth model needs an encrypted link — pair the lamp once in the system Bluetooth settings (Linux: bluetoothctl pair <MAC>)"
+        )
+    } else {
+        text
+    }
+}
+
+async fn matches_selector(peripheral: &Peripheral, selector: &str, protocol: &BleProtocol) -> bool {
     let selector = selector.trim();
     if let Some(name) = selector.strip_prefix("name:") {
         let name = name.to_lowercase();
@@ -500,7 +735,7 @@ async fn matches_selector(peripheral: &Peripheral, selector: &str) -> bool {
             .and_then(|properties| properties.local_name.or(properties.advertisement_name))
             .unwrap_or_default()
             .to_lowercase();
-        return local.starts_with(&name) || name_matches(&local);
+        return local.starts_with(&name) || name_matches_model(&local, protocol.model);
     }
     let address = selector
         .strip_prefix("ble:")
@@ -509,9 +744,10 @@ async fn matches_selector(peripheral: &Peripheral, selector: &str) -> bool {
     peripheral.address().to_string().to_lowercase() == address
 }
 
-/// 后台线程：连接、订阅通知、按命令写入。
+/// 后台线程：连接、可选的身份/归属握手、订阅通知、按命令写入。
 fn run_worker(
     selector: String,
+    protocol: BleProtocol,
     mut commands: UnboundedReceiver<Command>,
     lines: Arc<Mutex<Vec<String>>>,
     connected: Arc<AtomicBool>,
@@ -522,7 +758,7 @@ fn run_worker(
         return;
     };
     runtime.block_on(async move {
-        let (peripheral, rx, tx, address) = match connect(&selector).await {
+        let (peripheral, rx, tx, address) = match connect(&selector, &protocol).await {
             Ok(parts) => parts,
             Err(error) => {
                 let _ = ready.send(Err(error));
@@ -532,16 +768,49 @@ fn run_worker(
         let mut notifications = match peripheral.notifications().await {
             Ok(stream) => stream,
             Err(error) => {
-                let _ = ready.send(Err(format!("failed to read NUS notifications: {error}")));
+                let _ = ready.send(Err(format!(
+                    "failed to read {} notifications: {error}",
+                    protocol.model.as_str()
+                )));
                 let _ = peripheral.disconnect().await;
                 return;
             }
         };
+
+        let chunk_size = write_chunk_size(&peripheral, protocol.model);
+        let write_type = write_type(&rx);
+
+        // MLight 蓝牙款：先读身份，再完成归属校验；失败就不当作灯。
+        if let BleHandshake::Mlight { token } = &protocol.handshake {
+            let mut pending = Vec::new();
+            let result = mlight_handshake(
+                &peripheral,
+                &rx,
+                &mut notifications,
+                chunk_size,
+                write_type,
+                token,
+                &mut pending,
+            )
+            .await;
+            if let Ok(mut shared) = lines.lock() {
+                shared.extend(pending.drain(..));
+                if shared.len() > 200 {
+                    let excess = shared.len() - 200;
+                    shared.drain(..excess);
+                }
+            }
+            if let Err(error) = result {
+                let _ = ready.send(Err(explain_ble_error(protocol.model, error)));
+                let _ = peripheral.unsubscribe(&tx).await;
+                let _ = peripheral.disconnect().await;
+                return;
+            }
+        }
+
         connected.store(true, Ordering::Relaxed);
         let _ = ready.send(Ok(address));
 
-        let chunk_size = write_chunk_size(&peripheral);
-        let write_type = write_type(&rx);
         let mut buffer = Vec::new();
         // BlueZ 会把同一条通知投递两次；短窗口内的重复行丢掉。
         let mut last_line: Option<(String, Instant)> = None;
@@ -551,7 +820,9 @@ fn run_worker(
                 command = commands.recv() => match command {
                     None | Some(Command::Shutdown) => break,
                     Some(Command::Write(bytes, reply)) => {
-                        let result = write_all(&peripheral, &rx, &bytes, chunk_size, write_type).await;
+                        let result = write_all(&peripheral, &rx, &bytes, chunk_size, write_type)
+                            .await
+                            .map_err(|error| explain_ble_error(protocol.model, error));
                         if result.is_err() {
                             connected.store(false, Ordering::Relaxed);
                         }
@@ -592,7 +863,125 @@ fn run_worker(
     });
 }
 
-fn write_chunk_size(peripheral: &Peripheral) -> usize {
+/// MLight 蓝牙款的连接后握手：`STATUS` 读身份 → `BLE_CLAIM_` / `BLE_AUTH_`。
+///
+/// 与厂商 Windows / macOS 上位机一致：
+/// * 身份行必须包含型号标识且 `RMT=READY`、`BLE_MAC` 合法，否则拒绝下发任何命令；
+/// * 先尝试 `BLE_CLAIM_<token>`（首次认领），设备回 `ERR BLE_OWNER` 时再试
+///   `BLE_AUTH_<token>`（已属于本机）；两者都只接受 `OK BLE_CLAIM` / `OK BLE_AUTH`；
+/// * 设备回 `ERR BLE_...` 时直接把错误码当作失败原因，交给 actor 重试/退避。
+#[allow(clippy::too_many_arguments)]
+async fn mlight_handshake(
+    peripheral: &Peripheral,
+    rx: &Characteristic,
+    notifications: &mut (impl Stream<Item = ValueNotification> + Unpin),
+    chunk_size: usize,
+    write_type: WriteType,
+    token: &str,
+    pending: &mut Vec<String>,
+) -> Result<mlight::MlightStatus, String> {
+    let mut buffer = Vec::new();
+    handshake_write(peripheral, rx, b"STATUS\n", chunk_size, write_type).await?;
+
+    let deadline = Instant::now() + Duration::from_millis(mlight::BLE_IDENTITY_TIMEOUT_MS);
+    let mut identity = None;
+    while Instant::now() < deadline {
+        let next = tokio::time::timeout(Duration::from_millis(200), notifications.next()).await;
+        let lines = match next {
+            Ok(Some(notification)) => split_lines(&mut buffer, &notification.value),
+            Ok(None) => return Err("BLE link closed during the MLight identity query".to_string()),
+            Err(_) => continue,
+        };
+        for line in lines {
+            if let Some(status) = mlight::parse_status(&line) {
+                identity = Some(status);
+            }
+            pending.push(line);
+        }
+        if identity.is_some() {
+            break;
+        }
+    }
+    let identity = identity.ok_or_else(|| {
+        "BLE_IDENTITY: device did not report a valid 1005/1007 identity; no light commands were sent"
+            .to_string()
+    })?;
+
+    let attempts = [mlight::claim_command(token), mlight::auth_command(token)];
+
+    let mut last_error = None;
+    for (index, command) in attempts.iter().enumerate() {
+        handshake_write(
+            peripheral,
+            rx,
+            format!("{command}\n").as_bytes(),
+            chunk_size,
+            write_type,
+        )
+        .await?;
+        match wait_for_auth_reply(notifications, &mut buffer, pending).await {
+            AuthReply::Ok => return Ok(identity),
+            AuthReply::Error(code) => {
+                last_error = Some(code.clone());
+                // 设备已属于本机时 CLAIM 会回 ERR BLE_OWNER，改用 AUTH 再试一次。
+                if code == "BLE_OWNER" && index + 1 < attempts.len() {
+                    continue;
+                }
+                break;
+            }
+        }
+    }
+    Err(format!(
+        "BLE_AUTH: {}",
+        last_error.unwrap_or_else(|| "device rejected the bluetooth token".to_string())
+    ))
+}
+
+enum AuthReply {
+    Ok,
+    Error(String),
+}
+
+async fn wait_for_auth_reply(
+    notifications: &mut (impl Stream<Item = ValueNotification> + Unpin),
+    buffer: &mut Vec<u8>,
+    pending: &mut Vec<String>,
+) -> AuthReply {
+    let deadline = Instant::now() + Duration::from_millis(mlight::BLE_AUTH_TIMEOUT_MS);
+    while Instant::now() < deadline {
+        let next = tokio::time::timeout(Duration::from_millis(200), notifications.next()).await;
+        let lines = match next {
+            Ok(Some(notification)) => split_lines(buffer, &notification.value),
+            Ok(None) => return AuthReply::Error("BLE_DISCONNECTED".to_string()),
+            Err(_) => continue,
+        };
+        for line in lines {
+            let trimmed = line.trim();
+            if trimmed == "OK BLE_CLAIM" || trimmed == "OK BLE_AUTH" {
+                pending.push(line);
+                return AuthReply::Ok;
+            }
+            if let Some(code) = trimmed.strip_prefix("ERR ") {
+                if code.starts_with("BLE_") {
+                    let code = code.to_string();
+                    pending.push(line);
+                    return AuthReply::Error(code);
+                }
+            }
+            pending.push(line);
+        }
+    }
+    AuthReply::Error("BLE_AUTH_TIMEOUT".to_string())
+}
+
+/// 握手写入的统一时限：系统弹配对窗口时不能无限等下去。
+const HANDSHAKE_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn write_chunk_size(peripheral: &Peripheral, model: BleModel) -> usize {
+    // MLight 厂商实现固定按 20 字节分片（不依赖协商后的 MTU），这里与其保持一致。
+    if model == BleModel::Mlight {
+        return DEFAULT_CHUNK;
+    }
     // `mtu()` 在部分平台连上之前是 0；默认按 20 字节分片。
     let mtu = usize::from(peripheral.mtu());
     if mtu > DEFAULT_CHUNK + 3 {
@@ -632,6 +1021,25 @@ async fn write_all(
         }
     }
     Ok(())
+}
+
+/// 握手阶段的一次写入：带 5 秒上限，避免系统配对窗口把 actor 卡死。
+async fn handshake_write(
+    peripheral: &Peripheral,
+    characteristic: &Characteristic,
+    bytes: &[u8],
+    chunk_size: usize,
+    write_type: WriteType,
+) -> Result<(), String> {
+    tokio::time::timeout(
+        HANDSHAKE_WRITE_TIMEOUT,
+        write_all(peripheral, characteristic, bytes, chunk_size, write_type),
+    )
+    .await
+    .map_err(|_| {
+        "BLE write timed out after 5 s; if the system is asking to pair the lamp, confirm the prompt"
+            .to_string()
+    })?
 }
 
 #[cfg(test)]
@@ -682,12 +1090,103 @@ mod tests {
     }
 
     #[test]
+    fn mlight_uuids_and_names_match_the_protocol() {
+        assert_eq!(
+            mlight::BLE_SERVICE.to_string(),
+            "8f2d1007-7e8f-4e45-9a54-a804eb761600"
+        );
+        assert_eq!(
+            mlight::BLE_RX.to_string(),
+            "8f2d2007-7e8f-4e45-9a54-a804eb761600"
+        );
+        assert_eq!(
+            mlight::BLE_TX.to_string(),
+            "8f2d3007-7e8f-4e45-9a54-a804eb761600"
+        );
+        assert!(name_matches_model("MLight-1005-3F2A", BleModel::Mlight));
+        assert!(name_matches_model("mlight-1007-1a2b", BleModel::Mlight));
+        assert!(!name_matches_model("MLight-1005-3F2A", BleModel::AgentCore));
+        assert!(!name_matches_model("AgentCore-Light-BLE", BleModel::Mlight));
+    }
+
+    #[test]
+    fn mlight_names_map_to_three_or_single_led_profiles() {
+        assert_eq!(
+            mlight_profile_for_name("MLight-1005-3F2A"),
+            Some(DeviceProfile::Mlight3Led)
+        );
+        assert_eq!(
+            mlight_profile_for_name("MLight-1007-3F2A"),
+            Some(DeviceProfile::MlightSingle)
+        );
+        assert_eq!(mlight_profile_for_name("MLight"), None);
+        assert_eq!(
+            BleModel::Mlight.profile(Some("MLight-1007-3F2A")),
+            DeviceProfile::MlightSingle
+        );
+        // 名字被系统截断/丢失时按三灯珠处理，与 USB 款的默认一致。
+        assert_eq!(BleModel::Mlight.profile(None), DeviceProfile::Mlight3Led);
+    }
+
+    #[tokio::test]
+    async fn mlight_auth_replies_are_parsed() {
+        fn notification(text: &str) -> ValueNotification {
+            ValueNotification {
+                uuid: mlight::BLE_TX,
+                service_uuid: mlight::BLE_SERVICE,
+                value: text.as_bytes().to_vec(),
+            }
+        }
+
+        let mut buffer = Vec::new();
+        let mut pending = Vec::new();
+        let mut ok = futures_util::stream::iter([notification("OK BLE_CLAIM\n")]);
+        assert!(matches!(
+            wait_for_auth_reply(&mut ok, &mut buffer, &mut pending).await,
+            AuthReply::Ok
+        ));
+
+        let mut err = futures_util::stream::iter([notification("ERR BLE_OWNER\n")]);
+        match wait_for_auth_reply(&mut err, &mut buffer, &mut pending).await {
+            AuthReply::Error(code) => assert_eq!(code, "BLE_OWNER"),
+            AuthReply::Ok => panic!("ERR 行不应被当作成功"),
+        }
+        assert!(pending.iter().any(|line| line == "OK BLE_CLAIM"));
+    }
+
+    #[test]
+    fn encryption_errors_get_a_pairing_hint() {
+        let hint = explain_ble_error(
+            BleModel::Mlight,
+            "failed to connect: GATT error: Insufficient Authentication",
+        );
+        assert!(hint.contains("bluetoothctl pair"), "{hint}");
+
+        // AgentCore 没有加密要求，不要乱加提示。
+        let plain = explain_ble_error(
+            BleModel::AgentCore,
+            "failed to connect: GATT error: Insufficient Authentication",
+        );
+        assert!(!plain.contains("bluetoothctl pair"), "{plain}");
+    }
+
+    #[test]
     fn device_id_is_address_scoped() {
         let discovery = BleDiscovery {
             address: "AA:BB:CC:DD:EE:FF".to_string(),
             name: Some("AgentCore-Light-BLE".to_string()),
+            model: BleModel::AgentCore,
         };
         assert_eq!(discovery.device_id(), "ble:aa:bb:cc:dd:ee:ff");
+        assert_eq!(discovery.profile(), DeviceProfile::AgentCore);
+
+        let mlight = BleDiscovery {
+            address: "AA:BB:CC:DD:EE:01".to_string(),
+            name: Some("MLight-1005-EE01".to_string()),
+            model: BleModel::Mlight,
+        };
+        assert_eq!(mlight.device_id(), "ble:aa:bb:cc:dd:ee:01");
+        assert_eq!(mlight.profile(), DeviceProfile::Mlight3Led);
     }
 
     #[test]
@@ -696,10 +1195,11 @@ mod tests {
         match scan(Duration::from_millis(100)) {
             Ok(devices) => {
                 for device in devices {
-                    assert!(
-                        looks_like_ble(device.name.as_deref(), false),
-                        "只有 BLE 链路才算 AgentCore-Light：{device:?}"
-                    );
+                    let known = device
+                        .name
+                        .as_deref()
+                        .is_some_and(|name| name_matches_model(name, device.model));
+                    assert!(known, "只有能识别的蓝牙灯才会被返回：{device:?}");
                 }
             }
             Err(error) => assert!(!error.is_empty()),

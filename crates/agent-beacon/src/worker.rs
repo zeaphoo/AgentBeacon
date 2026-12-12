@@ -271,10 +271,7 @@ fn spawn_scanner(
                                 KnownLink::Ble(_) => LinkKind::Ble,
                                 KnownLink::Spp { .. } => LinkKind::Spp,
                             };
-                            let profile = link
-                                .name()
-                                .and_then(agent_beacon_lights::ble::profile_for_name)
-                                .unwrap_or(DeviceProfile::AgentCore);
+                            let profile = link.profile();
                             let _ = tx.send(Discovery::Found(Candidate {
                                 id: link.device_id(),
                                 port: link.port(),
@@ -314,11 +311,7 @@ fn spawn_scanner(
                 match result {
                     Ok(discoveries) => {
                         for discovery in discoveries {
-                            let profile = discovery
-                                .name
-                                .as_deref()
-                                .and_then(agent_beacon_lights::ble::profile_for_name)
-                                .unwrap_or(DeviceProfile::AgentCore);
+                            let profile = discovery.profile();
                             let port = format!("ble:{}", discovery.address.to_lowercase());
                             let _ = tx.send(Discovery::Found(Candidate {
                                 id: discovery.device_id(),
@@ -519,14 +512,15 @@ fn candidates_from_config(config: &agent_beacon_core::Config) -> Vec<Candidate> 
         .devices
         .iter()
         .filter_map(|binding| {
-            if !binding.profile.is_agentcore() {
+            if !binding.profile.is_agentcore() && !binding.profile.is_mlight() {
                 return None;
             }
             let link = binding.port.as_deref().or(binding.id.as_deref())?;
             let link = link.trim().to_lowercase();
             let kind = if link.starts_with("ble:") {
                 LinkKind::Ble
-            } else if link.starts_with("spp:") {
+            } else if link.starts_with("spp:") && binding.profile.is_agentcore() {
+                // MLight 蓝牙款只有 BLE，没有 SPP。
                 LinkKind::Spp
             } else {
                 return None;
@@ -644,11 +638,43 @@ fn register_device(
     state.register_device(info);
 }
 
+/// 确保配置里有 MLight 蓝牙款的归属令牌；没有就生成并落盘。
+///
+/// 厂商上位机把令牌存在自己的配置里（一次生成、所有灯共用）；这里保持一致，
+/// 否则每次重启都会换一个新令牌，灯会回 `ERR BLE_OWNER`。
+fn ensure_mlight_token(state: &Arc<BeaconState>) -> String {
+    let config = state.config();
+    let existing = config.mlight.bluetooth_token.trim().to_string();
+    if existing.len() == 32 && existing.chars().all(|c| c.is_ascii_hexdigit()) {
+        return existing;
+    }
+    let token = agent_beacon_lights::mlight::new_bluetooth_token();
+    let mut next = config;
+    next.mlight.bluetooth_token = token.clone();
+    match state.set_config(next) {
+        Ok(()) => tracing::info!("generated a bluetooth token for MLight BLE lamps"),
+        Err(error) => tracing::warn!(
+            error = %error,
+            "failed to persist the MLight bluetooth token; this session uses a temporary token"
+        ),
+    }
+    token
+}
+
 fn spawn_actor(state: &Arc<BeaconState>, candidate: &Candidate) -> ActorHandle {
     let id = candidate.id.as_str();
     let port = candidate.port.as_str();
     let profile = candidate.profile;
     let factory: TransportFactory = match profile {
+        DeviceProfile::MlightSingle | DeviceProfile::Mlight3Led if port.starts_with("ble:") => {
+            // 蓝牙款：连上后先 `STATUS` 读身份，再做 `BLE_CLAIM_` / `BLE_AUTH_` 归属校验。
+            let selector = port.trim_start_matches("ble:").to_string();
+            let token = ensure_mlight_token(state);
+            Arc::new(move || {
+                BleTransport::open_mlight(&selector, &token)
+                    .map(|transport| Box::new(transport) as Box<dyn Transport>)
+            })
+        }
         DeviceProfile::MlightSingle | DeviceProfile::Mlight3Led => {
             let port = port.to_string();
             Arc::new(move || {
@@ -945,6 +971,49 @@ mod tests {
         assert_eq!(candidates.len(), 1);
         assert_eq!(candidates[0].id, "ble:af:c3:a4:49:2c:6a");
         assert_eq!(candidates[0].kind, LinkKind::Ble);
+    }
+
+    #[test]
+    fn configured_mlight_bluetooth_light_becomes_a_candidate() {
+        use agent_beacon_core::{Config, DeviceBinding};
+
+        let binding = |port: &str, profile| DeviceBinding {
+            serial: None,
+            port: Some(port.into()),
+            id: None,
+            profile,
+            label: None,
+            brightness: None,
+            buzzer_on_alert: None,
+        };
+        let mut config = Config::default();
+        config
+            .devices
+            .push(binding("ble:AA:BB:CC:DD:EE:01", DeviceProfile::Mlight3Led));
+        // MLight 蓝牙款没有 SPP；绑定写错了就不要生成候选，免得反复连失败。
+        config
+            .devices
+            .push(binding("spp:AA:BB:CC:DD:EE:02", DeviceProfile::Mlight3Led));
+
+        let candidates = candidates_from_config(&config);
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].id, "ble:aa:bb:cc:dd:ee:01");
+        assert_eq!(candidates[0].profile, DeviceProfile::Mlight3Led);
+        assert_eq!(candidates[0].kind, LinkKind::Ble);
+    }
+
+    #[test]
+    fn mlight_bluetooth_token_is_generated_once_and_persisted() {
+        let state = test_state();
+        assert!(state.config().mlight.bluetooth_token.is_empty());
+
+        let token = ensure_mlight_token(&state);
+        assert_eq!(token.len(), 32);
+        assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_eq!(state.config().mlight.bluetooth_token, token);
+
+        // 再次调用不能换令牌，否则已认领的灯会回 ERR BLE_OWNER。
+        assert_eq!(ensure_mlight_token(&state), token);
     }
 
     #[test]

@@ -6,7 +6,7 @@
 
 | 型号 | profile | 连接方式 | 推荐 | 购买 |
 | --- | --- | --- | :---: | --- |
-| MLight | `mlight-3led` | USB CDC | ✅ | [淘宝 · 鹿城笑笑生数码](https://item.taobao.com/item.htm?id=1086328824173&skuId=6321112478105) |
+| MLight | `mlight-3led` | USB CDC / BLE | ✅ | [淘宝 · 鹿城笑笑生数码](https://item.taobao.com/item.htm?id=1086328824173&skuId=6321112478105) |
 | AgentCore-Light | `agentcore-light` | USB CDC / 蓝牙 SPP / BLE(NUS) | — | [淘宝 · BuildFPGA](https://item.taobao.com/item.htm?id=1059050729014&skuId=6102524545314) |
 | AgentCore-Halo | `agentcore-halo` | USB CDC / 蓝牙 SPP / BLE(NUS) | ✅ | [淘宝 · BuildFPGA](https://item.taobao.com/item.htm?id=1095793862793&skuId=6317726979193) |
 
@@ -19,8 +19,10 @@
 - **外观** —— 白色罗纹立方 + 黑色底座；与 AgentCore-Halo 同款但尺寸更小。配图为三灯珠实拍
   图，单灯珠暂无独立配图（控制台回落通用 USB 图标）。
 - **连接** —— USB CDC，VID:PID `2E8A:0003` / `000A`，插入后自动发现，无需驱动。
+  新版还有蓝牙款（广播名 `MLight-1005-XXXX` / `MLight-1007-XXXX`），拔掉 USB 后按 BLE
+  自动发现，首次连接会自动认领（令牌存在 `mlight.bluetooth_token`）。
 - **购买** —— [淘宝 · 鹿城笑笑生数码](https://item.taobao.com/item.htm?id=1086328824173&skuId=6321112478105)
-- **协议** —— 见 [MLight 串口协议](MLight-serial-protocol.md)。
+- **协议** —— 见 [MLight 串口协议](MLight-serial-protocol.md) 与 [MLight 蓝牙协议](MLight-ble-protocol.md)。
 
 ## AgentCore-Light
 

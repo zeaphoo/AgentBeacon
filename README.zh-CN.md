@@ -30,7 +30,7 @@ AgentBeacon 把编码 agent 的状态变成桌面上的一束光。
 ## 特性
 
 - **实时 agent 状态** — 将 `idle`、`working`、`waiting`、`error` 会话聚合为一个语义状态。
-- **USB 状态灯** — 支持 MLight 单灯珠/三灯珠和 YH50-RGY-J，支持热插拔发现与按设备覆盖型号。
+- **USB 状态灯** — 支持 MLight 单灯珠/三灯珠（USB CDC 与新的蓝牙款）、YH50-RGY-J，支持热插拔发现与按设备覆盖型号。
 - **设备能力** — 按设备和型号展示是否支持亮度调节、蜂鸣器等特性。
 - **Web 控制台** — 状态总览、手动灯光控制、设置自动保存、灯具页的设备绑定与支持型号列表。
 - **桌面应用** — 启动页、托盘菜单、开机自启动和本地服务托管，覆盖 Linux、macOS 与 Windows。
@@ -56,13 +56,19 @@ AgentBeacon 把编码 agent 的状态变成桌面上的一束光。
 
 | 图片 | 型号 | 连接方式 | 亮度调节 | 蜂鸣器 | 推荐 | 购买 | 说明 |
 | --- | --- | --- | :---: | :---: | :---: | --- | --- |
-| — | `mlight-single` | USB CDC | ✅ | — | — | — | 单灯珠 RGB 状态灯（仅技术 profile，无独立商品链接） |
-| <img src="docs/assets/mlight.png" height="48" alt="MLight" /> | `mlight-3led` | USB CDC | ✅ | — | ✅ | [淘宝](https://item.taobao.com/item.htm?id=1086328824173&skuId=6321112478105) | 三灯珠 RGB 状态灯 |
+| — | `mlight-single` | USB CDC / BLE | ✅ | — | — | — | 单灯珠 RGB 状态灯（仅技术 profile，无独立商品链接）；蓝牙灯 `MLight-1007-*` 也归到这里 |
+| <img src="docs/assets/mlight.png" height="48" alt="MLight" /> | `mlight-3led` | USB CDC / BLE | ✅ | — | ✅ | [淘宝](https://item.taobao.com/item.htm?id=1086328824173&skuId=6321112478105) | 三灯珠 RGB 状态灯；新的蓝牙款广播名为 `MLight-1005-XXXX` |
 | — | `yh50-rgy-j` | USB 串口 / libusb | — | ✅ | — | — | 三色 LED + 蜂鸣器 |
 | <img src="docs/assets/agentcore-light.png" height="48" alt="AgentCore-Light" /> | `agentcore-light` | USB CDC / 蓝牙 SPP / BLE(NUS) | ✅ | ✅ | — | [淘宝](https://item.taobao.com/item.htm?id=1059050729014&skuId=6102524545314) | 文本行协议状态灯；按 VID `4C4A:4155`、Espressif `303A` + 产品名、蓝牙 SPP 端口 + `HELLO` 握手、或带 NUS service 的 BLE 广播自动识别 |
 | <img src="docs/assets/agentcore-halo.png" height="48" alt="AgentCore-Halo" /> | `agentcore-halo` | USB CDC / 蓝牙 SPP / BLE(NUS) | ✅ | ✅ | ✅ | [淘宝](https://item.taobao.com/item.htm?id=1095793862793&skuId=6317726979193) | Halo 桌面灯，协议与 Light 相同；按 `AgentCore-Halo` / `AgentCore-Halo-BLE` 名字识别，显示设备名、固件与电量（Light 同样显示电量） |
 
 推荐列是维护者的选择：`mlight-3led`（三灯珠，状态最直观）与 `agentcore-halo`（USB / 蓝牙双接入、带电量）。其余购买链接与实拍图见 [硬件购买链接](docs/hardware-purchase.md)。
+
+MLight 蓝牙款（`MLight-1005-*` / `MLight-1007-*`）用私有 GATT 服务（`8f2d1007-…`）跑同一套
+文本行协议，但连上后要先做一次归属校验：服务先用 `STATUS` 读身份，再用
+`BLE_CLAIM_<token>` 认领（已属于本机时用 `BLE_AUTH_<token>` 校验）。令牌只生成一次，
+保存在配置 `mlight.bluetooth_token` 里。细节见 [`docs/MLight-ble-protocol.md`](docs/MLight-ble-protocol.md)；
+被 AgentBeacon 认领后，厂商 App 需要长按灯的蓝牙键 3 秒清除归属才能重新控制。
 
 Web 控制台会在每个已连接设备上显示对应的能力徽章。AgentCore 系列还会显示设备自报名（如 `AgentCore-Halo-BLE`）、固件版本，以及 `agentcore-light` / `agentcore-halo` 从 `CHG:` 上报里读到的电量。两个型号的协议差异见 [`docs/AgentCore-Halo-serial-protocol.md`](docs/AgentCore-Halo-serial-protocol.md)。
 
@@ -159,6 +165,7 @@ AgentCore-Light 在 USB CDC 或蓝牙 SPP 上跑同一套文本行协议（`HELL
 - [English documentation](README.md)
 - [更新日志](CHANGELOG.zh-CN.md) · [English changelog](CHANGELOG.md)
 - [MLight 协议](docs/MLight-serial-protocol.md)
+- [MLight 蓝牙协议](docs/MLight-ble-protocol.md)
 - [YH50-RGY-J 协议](docs/YH50-RGY-J-serial-protocol.md)
 - [AgentCore-Light 协议](docs/AgentCore-Light-serial-protocol.md)
 - [PromLight 协议（BLE HID）](docs/PromLight-ble-hid-protocol.md)

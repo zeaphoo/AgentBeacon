@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 English | [中文](CHANGELOG.zh-CN.md)
 
+## [Unreleased]
+
+### Fixed
+
+- **MLight "Error" keeps blinking for the whole duration.** The firmware's `_BLINK` is a finite animation with an unpredictable length (roughly 2-10 s), so a 30 s manual override of `alert` went dark early — and re-sending `RED_BLINK` left a 2-3 s dark gap between bursts. The device actor now drives the blink itself: it starts with `RED_ON` and alternates `RED_OFF` / `RED_ON` every 500 ms for as long as the effect lasts.
+- **MLight "Attention" is solid orange again.** The console describes `attention` as solid orange, but MLight mapped it to `YELLOW_BLINK`. On the 1005 firmware `_BLINK` is a finite animation (roughly ten seconds), so a manual override looked like it ended long before its 30 s (or whatever) duration. MLight now sends `YELLOW_ON` for `attention`; `alert` blinks on the host (see above).
+- **The Bluetooth MLight models are named as such in the console.** Devices on a `ble:` link now show `MLight 1005 Bluetooth (3 LEDs)` / `MLight 1007 Bluetooth (single LED)` instead of the generic `MLight 3 LEDs` profile name, so it is obvious which product is connected.
+
+### Added
+
+- **MLight Bluetooth lights.** The new `MLight-1005-*` and `MLight-1007-*` lamps are discovered over BLE, driven with the same text-line commands as the USB models, and shown in the console like any other light. They use a private GATT service (`8f2d1007-…`, RX `8f2d2007-…`, TX `8f2d3007-…`) and require a one-time ownership check: after connecting, the service reads the lamp identity with `STATUS`, then claims it with `BLE_CLAIM_<token>` (falling back to `BLE_AUTH_<token>` when the lamp already belongs to this computer). The 32-hex token is generated once and stored in `mlight.bluetooth_token`; a lamp claimed by another computer must be reset by holding its Bluetooth key for 3 s before it can be claimed here. `MLight-1005-*` maps to `mlight-3led`, `MLight-1007-*` to `mlight-single`, and `ble:<address>` bindings are honoured in `devices`. Details: [`docs/MLight-ble-protocol.md`](docs/MLight-ble-protocol.md).
+
 ## [0.3.3] - 2026-12-08
 
 Rolls up everything meant for `0.3.2` (that tag never produced a release — the macOS arm64 runner could not be acquired, so the publish job was skipped) plus one more fix in the console's polling loop.

@@ -9,6 +9,7 @@ import {
   TONE_CLASSES,
   capabilitiesForProfile,
   connectionLabel,
+  deviceProfileLabel,
   effectLabel,
   effectTone,
   profileLabel,
@@ -265,7 +266,7 @@ export default function Control() {
                       {realDevices.map((item) => (
                         <SelectItem key={item.id} value={item.id}>
                           {connectionLabel(item.port, t)} · {item.id} ·{' '}
-                          {profileLabel(profileFor(item), t)}
+                          {deviceProfileLabel(profileFor(item), item.port, t)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -374,7 +375,7 @@ export default function Control() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="truncate text-sm font-medium">
-                          {profileLabel(item.profile, t)}
+                          {deviceProfileLabel(item.profile, item.port, t)}
                         </span>
                         <Badge variant={item.connected ? 'default' : 'secondary'}>
                           {item.connected

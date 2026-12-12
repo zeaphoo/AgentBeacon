@@ -87,11 +87,21 @@ impl Default for ShutdownConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MlightConfig {
     pub brightness: u8,
+    /// 蓝牙款 MLight（`MLight-1005-*` / `MLight-1007-*`）的归属令牌。
+    ///
+    /// 固件按「先声明先拥有」工作：第一台连上的电脑用 `BLE_CLAIM_<token>` 认领灯，
+    /// 之后必须用同一个令牌 `BLE_AUTH_<token>` 才能控制。令牌由服务生成并落盘，
+    /// 换电脑/清空配置后需要长按灯的蓝牙键才能重新认领。
+    #[serde(default)]
+    pub bluetooth_token: String,
 }
 
 impl Default for MlightConfig {
     fn default() -> Self {
-        Self { brightness: 50 }
+        Self {
+            brightness: 50,
+            bluetooth_token: String::new(),
+        }
     }
 }
 
@@ -221,6 +231,8 @@ pub enum ConfigError {
     InvalidPort,
     #[error("mlight.brightness must be between 0 and 100")]
     InvalidBrightness,
+    #[error("mlight.bluetooth_token must be 32 hexadecimal characters")]
+    InvalidBluetoothToken,
     #[error("device binding must provide id, serial or port")]
     MissingBindingKey,
     #[error("device label must not exceed 64 characters")]
@@ -248,6 +260,11 @@ impl Config {
         }
         if self.mlight.brightness > 100 {
             return Err(ConfigError::InvalidBrightness);
+        }
+        let token = self.mlight.bluetooth_token.trim();
+        if !token.is_empty() && (token.len() != 32 || !token.chars().all(|c| c.is_ascii_hexdigit()))
+        {
+            return Err(ConfigError::InvalidBluetoothToken);
         }
         for binding in &self.devices {
             if binding.device_keys().next().is_none() {
@@ -348,6 +365,31 @@ mod tests {
         let parsed: Config =
             serde_json::from_str(r#"{"ui":{"show_device_images":false}}"#).unwrap();
         assert!(!parsed.ui.show_device_images);
+    }
+
+    #[test]
+    fn old_config_without_bluetooth_token_still_loads() {
+        let parsed: Config =
+            serde_json::from_str(r#"{"version":1,"mlight":{"brightness":42}}"#).unwrap();
+        assert_eq!(parsed.mlight.brightness, 42);
+        assert!(parsed.mlight.bluetooth_token.is_empty());
+        parsed.validate().unwrap();
+    }
+
+    #[test]
+    fn bluetooth_token_must_be_32_hex_characters() {
+        let mut config = Config::default();
+        config.mlight.bluetooth_token = "0123456789ABCDEF0123456789ABCDEF".to_string();
+        config.validate().unwrap();
+
+        for bad in [
+            "short",
+            "Z123456789ABCDEF0123456789ABCDEF",
+            "0123456789ABCDEF0123456789ABCDEG",
+        ] {
+            config.mlight.bluetooth_token = bad.to_string();
+            assert_eq!(config.validate(), Err(ConfigError::InvalidBluetoothToken));
+        }
     }
 
     #[test]

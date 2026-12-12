@@ -16,6 +16,28 @@ pub type TransportFactory = Arc<dyn Fn() -> Result<Box<dyn Transport>, String> +
 /// 空闲时多久醒一次去读设备上报。
 const REPORT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
+/// 需要主机周期性驱动的灯效（MLight 红色闪烁）的播放状态。
+///
+/// 固件的 `_BLINK` 是有限时长动画且停止时间不固定，重发会在中间留下黑暗空档；
+/// 所以告警闪烁由主机交替发送 `RED_OFF` / `RED_ON`，只要期望灯效没变就一直循环。
+struct Repeat {
+    steps: Vec<crate::RepeatStep>,
+    index: usize,
+    next: Instant,
+}
+
+impl Repeat {
+    /// `delay_ms` 表示“发出这一步之前等多久”，第一步也按自己的 delay 等待。
+    fn new(steps: Vec<crate::RepeatStep>) -> Option<Self> {
+        let first = steps.first()?;
+        Some(Self {
+            next: Instant::now() + Duration::from_millis(first.delay_ms),
+            steps,
+            index: 0,
+        })
+    }
+}
+
 /// AgentCore 设备每 5 s 发一次 `CHG:` 心跳；超过这个窗口一条上报都没有，
 /// 就认为链路已经死了。断链不一定能触发读写错误（SPP/BLE 常见），
 /// 必须靠心跳判活，否则界面会一直显示“已连接”。
@@ -129,6 +151,8 @@ async fn run(mut config: ActorConfig, mut shutdown: watch::Receiver<bool>) {
     let mut battery = crate::battery::BatteryModel::default();
     let mut applied: Option<(Effect, bool)> = None;
     let mut applied_brightness: Option<u8> = None;
+    // 需要主机驱动闪烁的灯效（MLight 红色告警）的循环步骤。
+    let mut repeat: Option<Repeat> = None;
     // 最近一次收到设备上报（含 `CHG:` / `STATUS:` / 状态回显）的时间。
     let mut last_rx = Instant::now();
     let mut backoff = 1u64;
@@ -181,6 +205,7 @@ async fn run(mut config: ActorConfig, mut shutdown: watch::Receiver<bool>) {
                     mark_online(&config.registry, &config.id, agent_beacon_core::now_ms());
                     // 重新计时：刚连上时设备还没发心跳，不能立即判超时。
                     last_rx = Instant::now();
+                    repeat = None;
                     if let Some(hook) = config.on_online.as_ref() {
                         hook();
                     }
@@ -221,14 +246,20 @@ async fn run(mut config: ActorConfig, mut shutdown: watch::Receiver<bool>) {
 
         if applied == Some(key) && !brightness_changed {
             // 设备会主动上报（`CHG:` 每 5 s、`STATUS:` 变更后），所以即使没有新的
-            // 期望状态也要定期醒一次把上报读走，顺便发现断链。
+            // 期望状态也要定期醒一次把上报读走，顺便发现断链。主机侧闪烁时，
+            // 按下一步的到期时间醒来（否则 500 ms 的闪烁会被 1 s 轮询拖成 1 s 一跳）。
+            let next_wait = repeat
+                .as_ref()
+                .map(|anim| anim.next.saturating_duration_since(Instant::now()))
+                .unwrap_or(REPORT_POLL_INTERVAL)
+                .min(REPORT_POLL_INTERVAL);
             tokio::select! {
                 changed = config.desired.changed() => {
                     if changed.is_err() {
                         return;
                     }
                 }
-                _ = tokio::time::sleep(REPORT_POLL_INTERVAL) => {}
+                _ = tokio::time::sleep(next_wait) => {}
                 _ = shutdown.changed() => return,
             }
             // 断链有两种来源：传输层自检失败（读线程 EOF/写失败），或者
@@ -247,6 +278,34 @@ async fn run(mut config: ActorConfig, mut shutdown: watch::Receiver<bool>) {
                 transport = None;
                 applied = None;
                 applied_brightness = None;
+                repeat = None;
+                continue;
+            }
+            // 主机侧闪烁：期望灯效没变时按步骤循环发送（MLight 红色告警）。
+            let mut repeat_error = None;
+            if let (Some(writer), Some(anim)) = (transport.as_mut(), repeat.as_mut()) {
+                if Instant::now() >= anim.next {
+                    let bytes = anim.steps[anim.index].bytes.clone();
+                    match writer.write(&bytes) {
+                        Ok(()) => {
+                            anim.index = (anim.index + 1) % anim.steps.len();
+                            anim.next = Instant::now()
+                                + Duration::from_millis(anim.steps[anim.index].delay_ms);
+                        }
+                        Err(error) => repeat_error = Some(error),
+                    }
+                }
+            }
+            if let Some(error) = repeat_error {
+                mark_error(&config.registry, &config.id, error);
+                transport = None;
+                applied = None;
+                applied_brightness = None;
+                repeat = None;
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                    _ = shutdown.changed() => return,
+                }
             }
             continue;
         }
@@ -299,6 +358,9 @@ async fn run(mut config: ActorConfig, mut shutdown: watch::Receiver<bool>) {
                         _ = tokio::time::sleep(Duration::from_secs(1)) => {}
                         _ = shutdown.changed() => return,
                     }
+                } else {
+                    // 重放也发了当前灯效的第一条命令，从现在重新开始闪烁循环。
+                    repeat = crate::repeat_for(config.profile, effect).and_then(Repeat::new);
                 }
                 continue;
             }
@@ -369,6 +431,8 @@ async fn run(mut config: ActorConfig, mut shutdown: watch::Receiver<bool>) {
         }
 
         applied = Some(key);
+        // 灯效需要主机驱动闪烁时（MLight 红色告警），从现在开始循环；切到别的灯效会清掉。
+        repeat = crate::repeat_for(config.profile, effect).and_then(Repeat::new);
         update(&config.registry, &config.id, |info| {
             info.effect = effect;
             info.connected = true;
@@ -863,8 +927,8 @@ mod tests {
         assert!(
             entries
                 .iter()
-                .any(|entry| entry == "52 45 44 5F 42 4C 49 4E 4B 0A"),
-            "{entries:?}"
+                .any(|entry| entry == "52 45 44 5F 4F 4E 0A"),
+            "告警应切成常亮红，由主机循环闪烁：{entries:?}"
         );
         assert!(
             !entries
@@ -1000,6 +1064,47 @@ mod tests {
             1,
             "亮度调整不应再次发送 OFF：{entries:?}"
         );
+
+        actor.abort();
+    }
+
+    /// MLight 的 `RED_BLINK` 在固件里只闪一段（约十来秒）就停；actor 必须在它停下之前
+    /// 重发一次，否则 30 秒的手动覆盖、持续的错误状态都会提前熄灭。
+    #[tokio::test]
+    async fn mlight_alert_blinks_on_the_host_without_gaps() {
+        let log = RecordingLog::default();
+        let recorded = log.clone();
+        let registry = new_registry();
+        let (_desired_tx, desired_rx) = watch::channel(desired(Effect::Alert, 50));
+        let mut actor = spawn(ActorConfig {
+            id: "serial:mlight".into(),
+            port: "serial:mlight".into(),
+            profile: DeviceProfile::Mlight3Led,
+            factory: Arc::new(move || Ok(Box::new(RecordingTransport::new(recorded.clone())))),
+            desired: desired_rx,
+            registry,
+            max_backoff_secs: 1,
+            on_online: None,
+            on_change: None,
+        });
+
+        let red_on = crate::hex(b"RED_ON\n");
+        let red_off = crate::hex(b"RED_OFF\n");
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let entries = log.entries();
+            let ons = entries.iter().filter(|entry| ***entry == red_on).count();
+            let offs = entries.iter().filter(|entry| ***entry == red_off).count();
+            // 初始灯效会给一次 RED_ON，之后至少还要再亮、再灭一次才算持续闪烁。
+            if ons >= 2 && offs >= 2 {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "红闪没有在主机侧持续：{entries:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
 
         actor.abort();
     }

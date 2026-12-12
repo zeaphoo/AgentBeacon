@@ -4,6 +4,7 @@ import {
   PROFILE_KEYS,
   SUPPORTED_LIGHT_PROFILES,
   connectionLabel,
+  deviceProfileLabel,
   formatCountdown,
   formatDateTime,
   formatUptime,
@@ -37,6 +38,23 @@ describe('labels', () => {
     expect(stateTone('working', { working: 'busy' })).toBe('orange')
     expect(stateTone('waiting', { waiting: 'attention' })).toBe('amber')
     expect(stateTone('error', { error: 'alert' })).toBe('red')
+  })
+
+  it('names the Bluetooth MLight models instead of the USB profile', () => {
+    const key = (name) => name
+    expect(deviceProfileLabel('mlight-3led', 'ble:aa:bb:cc:dd:ee:01', key)).toBe(
+      'profile.mlight-3led.ble',
+    )
+    expect(deviceProfileLabel('mlight-single', 'ble:aa:bb:cc:dd:ee:02', key)).toBe(
+      'profile.mlight-single.ble',
+    )
+    // USB 款继续用原 profile 名称。
+    expect(deviceProfileLabel('mlight-3led', '/dev/ttyACM0', key)).toBe(
+      'profile.mlight-3led',
+    )
+    expect(deviceProfileLabel('agentcore-halo', 'ble:aa:bb:cc:dd:ee:03', key)).toBe(
+      'profile.agentcore-halo',
+    )
   })
 
   it('covers every supported profile, including AgentCore-Halo', () => {

@@ -1,4 +1,4 @@
-//! 诊断工具：列出 BlueZ 里**已知**的 AgentCore-Light 链路（不扫描、不依赖广播）。
+//! 诊断工具：列出 BlueZ 里**已知**的蓝牙灯链路（不扫描、不依赖广播）。
 //!
 //! ```bash
 //! cargo run -p agent-beacon-lights --example bt_links
@@ -12,16 +12,19 @@
 fn main() {
     match agent_beacon_lights::ble::known_links() {
         Ok(links) if links.is_empty() => {
-            println!("no known AgentCore-Light; pair it first, or run ble_scan to look for advertisements");
+            println!(
+                "no known Bluetooth status light; pair it first, or run ble_scan to look for advertisements"
+            );
         }
         Ok(links) => {
             for link in links {
                 println!(
-                    "{:<6} {:<18} {}",
+                    "{:<6} {:<10} {:<18} {}",
                     match link {
                         agent_beacon_lights::ble::KnownLink::Ble(_) => "ble",
                         agent_beacon_lights::ble::KnownLink::Spp { .. } => "spp",
                     },
+                    link.model().as_str(),
                     link.address(),
                     link.name().unwrap_or("-")
                 );

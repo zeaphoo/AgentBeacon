@@ -15,6 +15,7 @@ tracing = { workspace = true }
 serialport = "4"
 btleplug = "0.13"
 futures-util = "0.3"
+getrandom = "0.3"
 uuid = "1"
 
 [target.'cfg(not(windows))'.dependencies]
